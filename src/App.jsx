@@ -880,6 +880,10 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
 function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, phUsed, currentYear, labels }) {
   const [newName, setNewName] = useState("");
   const [newAl, setNewAl] = useState(14);
+  const [editingNameId, setEditingNameId] = useState(null);
+  const [editingNameVal, setEditingNameVal] = useState("");
+  function startEditName(m) { setEditingNameId(m.id); setEditingNameVal(m.name); }
+  function commitName(id) { const v = editingNameVal.trim(); if (v) updateMembers(members.map(m => m.id === id ? { ...m, name: v } : m)); setEditingNameId(null); }
   function addMember() {
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
@@ -903,7 +907,11 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
           return (
             <div key={m.id} className="border border-slate-100 rounded-xl p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
-                <div className="flex-1 font-medium text-slate-700 text-sm min-w-[100px]">{m.name}</div>
+                {editingNameId === m.id ? (
+                  <input autoFocus value={editingNameVal} onChange={e => setEditingNameVal(e.target.value)} onBlur={() => commitName(m.id)} onKeyDown={e => { if (e.key === "Enter") commitName(m.id); if (e.key === "Escape") setEditingNameId(null); }} className="flex-1 font-medium text-slate-700 text-sm min-w-[100px] border-b border-emerald-400 focus:outline-none bg-transparent" />
+                ) : (
+                  <button onClick={() => startEditName(m)} className="flex-1 font-medium text-slate-700 text-sm min-w-[100px] text-left hover:text-emerald-700 flex items-center gap-1 group"><span>{m.name}</span><Pencil size={11} className="opacity-0 group-hover:opacity-40 transition" /></button>
+                )}
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
                   <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-emerald-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> KH
                 </label>
