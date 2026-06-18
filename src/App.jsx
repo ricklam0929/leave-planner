@@ -94,6 +94,20 @@ function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, 
   return <button onClick={() => setC(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
 }
 
+// ===================== Toast =====================
+function ToastContainer({ toasts }) {
+  return (
+    <div className="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none" style={{ maxWidth: "calc(100vw - 40px)" }}>
+      {toasts.map(t => (
+        <div key={t.id} className={`pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-white shadow-lg ${t.type === "error" ? "bg-red-600" : "bg-emerald-900"}`}>
+          {t.type === "error" ? <AlertTriangle size={14} className="shrink-0" /> : <CheckCircle2 size={14} className="shrink-0" />}
+          {t.message}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ===================== Main App =====================
 export default function App() {
   const [members, setMembers] = useState([]);
@@ -104,6 +118,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [view, setView] = useState("calendar");
+  const [toasts, setToasts] = useState([]);
   const now = new Date();
   const [baseMonth, setBaseMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [selectedDay, setSelectedDay] = useState(null);
@@ -113,6 +128,12 @@ export default function App() {
   const [managerAuthed, setManagerAuthed] = useState(false);
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
+
+  function addToast(message, type = "success") {
+    const id = Date.now() + Math.random();
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
+  }
 
   useEffect(() => {
     (async () => {
@@ -127,11 +148,11 @@ export default function App() {
     })();
   }, []);
 
-  function updateMembers(next) { setMembers(next); saveTable("leave_members", next).catch(e => console.error(e)); }
-  function updateRequests(next) { setRequests(next); saveTable("leave_requests", next).catch(e => console.error(e)); }
-  function updateLabels(next) { setLabels(next); saveTable("leave_labels", next).catch(e => console.error(e)); }
-  function updateLockedRanges(next) { setLockedRanges(next); saveTable("leave_locked_ranges", next).catch(e => console.error(e)); }
-  function updateSettings(next) { setSettings(next); saveSettings(next).catch(e => console.error(e)); }
+  function updateMembers(next) { setMembers(next); saveTable("leave_members", next).catch(e => { console.error(e); addToast("Couldn't save — check your connection.", "error"); }); }
+  function updateRequests(next) { setRequests(next); saveTable("leave_requests", next).catch(e => { console.error(e); addToast("Couldn't save — check your connection.", "error"); }); }
+  function updateLabels(next) { setLabels(next); saveTable("leave_labels", next).catch(e => { console.error(e); addToast("Couldn't save — check your connection.", "error"); }); }
+  function updateLockedRanges(next) { setLockedRanges(next); saveTable("leave_locked_ranges", next).catch(e => { console.error(e); addToast("Couldn't save — check your connection.", "error"); }); }
+  function updateSettings(next) { setSettings(next); saveSettings(next).catch(e => { console.error(e); addToast("Couldn't save — check your connection.", "error"); }); }
 
   const currentYear = new Date().getFullYear();
   const lockedSet = buildLockedSet(lockedRanges);
@@ -198,11 +219,12 @@ export default function App() {
         </div>
 
         {view === "calendar" && <CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} />}
-        {view === "manager" && <ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} pendingDeletions={pendingDeletions} pendingApprovals={pendingApprovals} />}
+        {view === "manager" && <ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} pendingDeletions={pendingDeletions} pendingApprovals={pendingApprovals} toast={addToast} />}
       </div>
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} />}
-      {showRequestModal && <RequestModal members={members} requests={requests} settings={settings} lockedSet={lockedSet} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); }} defaultDate={requestDefaultDate} />}
+      {showRequestModal && <RequestModal members={members} requests={requests} settings={settings} lockedSet={lockedSet} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); addToast(`Leave request submitted — pending approval`); }} defaultDate={requestDefaultDate} />}
+      <ToastContainer toasts={toasts} />
 
       {/* FAB hidden when any modal is open */}
       {view === "calendar" && !anyModalOpen && (
@@ -713,7 +735,7 @@ const MANAGER_TABS = [
   { id: "log", label: "All Requests", icon: ClipboardList },
 ];
 
-function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, alUsed, phUsed, currentYear, pendingDeletions, pendingApprovals }) {
+function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, alUsed, phUsed, currentYear, pendingDeletions, pendingApprovals, toast }) {
   const [tab, setTab] = useState("reports");
   const totalAlerts = pendingDeletions + pendingApprovals;
 
@@ -749,8 +771,8 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 min-h-[300px]">
-        {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} />}
-        {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} labels={labels} />}
+        {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} toast={toast} />}
+        {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} labels={labels} toast={toast} />}
         {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
         {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
         {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
@@ -761,7 +783,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 }
 
 // ---------- Reports & Alerts ----------
-function ReportsPanel({ members, requests, updateRequests, settings }) {
+function ReportsPanel({ members, requests, updateRequests, settings, toast }) {
   const today = new Date();
   const opts = [0, 1, 2].map(offset => { let m = today.getMonth() + offset, y = today.getFullYear(); while (m > 11) { m -= 12; y += 1; } return { year: y, month: m, label: `${MONTH_NAMES[m]} ${y}` }; });
   const [ri, setRi] = useState(1);
@@ -776,12 +798,12 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
   const [selAppr, setSelAppr] = useState(new Set());
   const [selDel, setSelDel] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
-  function approveSelected() { updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); }
-  function rejectSelected() { updateRequests(requests.filter(r => !selAppr.has(r.id))); setSelAppr(new Set()); }
-  function approveAll() { updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); }
-  function deleteSelected() { updateRequests(requests.filter(r => !selDel.has(r.id))); setSelDel(new Set()); }
-  function keepSelected() { updateRequests(requests.map(r => selDel.has(r.id) ? { ...r, deletionRequested: false } : r)); setSelDel(new Set()); }
-  function deleteAll() { updateRequests(requests.filter(r => !r.deletionRequested)); setSelDel(new Set()); }
+  function approveSelected() { const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); toast?.(`${n} request${n !== 1 ? "s" : ""} approved`); }
+  function rejectSelected() { const n = selAppr.size; updateRequests(requests.filter(r => !selAppr.has(r.id))); setSelAppr(new Set()); toast?.(`${n} request${n !== 1 ? "s" : ""} rejected`); }
+  function approveAll() { const n = requests.filter(r => r.status === "pending").length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); toast?.(`${n} pending request${n !== 1 ? "s" : ""} approved`); }
+  function deleteSelected() { const n = selDel.size; updateRequests(requests.filter(r => !selDel.has(r.id))); setSelDel(new Set()); toast?.(`${n} request${n !== 1 ? "s" : ""} deleted`); }
+  function keepSelected() { updateRequests(requests.map(r => selDel.has(r.id) ? { ...r, deletionRequested: false } : r)); setSelDel(new Set()); toast?.("Deletion requests cleared"); }
+  function deleteAll() { const n = requests.filter(r => r.deletionRequested).length; updateRequests(requests.filter(r => !r.deletionRequested)); setSelDel(new Set()); toast?.(`${n} request${n !== 1 ? "s" : ""} deleted`); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
@@ -814,8 +836,8 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
                     {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
                     <div className="text-xs text-slate-400">{ac}/{settings.maxSlotsPerDay} approved on this day</div>
                   </div>
-                  <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x))} className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+                  <button onClick={() => { updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x)); toast?.("Request approved"); }} className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
+                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => { updateRequests(requests.filter(x => x.id !== r.id)); toast?.("Request rejected"); }} />
                 </div>
               );
             })}
@@ -839,7 +861,7 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
                     <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {r.date} <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ml-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span></div>
                     {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
                   </div>
-                  <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 min-h-[36px]" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+                  <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 min-h-[36px]" onConfirm={() => { updateRequests(requests.filter(x => x.id !== r.id)); toast?.("Request deleted"); }} />
                   <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, deletionRequested: false } : x))} className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50">Keep</button>
                 </div>
               );
@@ -877,25 +899,25 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
 }
 
 // ---------- Team Members ----------
-function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, phUsed, currentYear, labels }) {
+function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, phUsed, currentYear, labels, toast }) {
   const [newName, setNewName] = useState("");
   const [newAl, setNewAl] = useState(14);
   const [editingNameId, setEditingNameId] = useState(null);
   const [editingNameVal, setEditingNameVal] = useState("");
   function startEditName(m) { setEditingNameId(m.id); setEditingNameVal(m.name); }
-  function commitName(id) { const v = editingNameVal.trim(); if (v) updateMembers(members.map(m => m.id === id ? { ...m, name: v } : m)); setEditingNameId(null); }
+  function commitName(id) { const v = editingNameVal.trim(); if (v) { updateMembers(members.map(m => m.id === id ? { ...m, name: v } : m)); toast?.("Name updated"); } setEditingNameId(null); }
   function addMember() {
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
     const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, isKeyholder: false, passcode: null };
-    updateMembers([...members, m]); setNewName(""); setNewAl(14);
+    updateMembers([...members, m]); setNewName(""); setNewAl(14); toast?.(`${m.name} added to team`);
   }
   function updateAlBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alBalance: Number(v) || 0 } : m)); }
   function updatePhBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
-  function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
-  function removeMember(id) { updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); }
+  function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); toast?.("Passcode reset"); }
+  function removeMember(id) { const name = members.find(m => m.id === id)?.name; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); toast?.(`${name || "Member"} removed`); }
   const inp = "border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200 w-16";
   return (
     <div>
