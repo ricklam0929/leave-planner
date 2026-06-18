@@ -175,10 +175,10 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", backgroundColor: "#F6F5F1" }}>
+    <div className="min-h-screen text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", backgroundColor: "#F8F8F8" }}>
       {loadError && <div className="mb-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
-        <div className="bg-gradient-to-r from-emerald-800 to-green-900 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
+        <div className="bg-emerald-900 rounded-2xl p-4 sm:p-5 mb-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2.5 text-white">
               <div className="bg-white/15 rounded-xl p-2"><CalendarDays className="w-6 h-6" /></div>
@@ -206,7 +206,7 @@ export default function App() {
 
       {/* FAB hidden when any modal is open */}
       {view === "calendar" && !anyModalOpen && (
-        <button onClick={() => { setRequestDefaultDate(null); setShowRequestModal(true); }} className="fixed bottom-5 right-5 bg-gradient-to-r from-emerald-700 to-green-800 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm transition flex items-center gap-2">
+        <button onClick={() => { setRequestDefaultDate(null); setShowRequestModal(true); }} className="fixed bottom-5 right-5 bg-emerald-800 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm transition flex items-center gap-2">
           <Plus size={18} /> Request Leave
         </button>
       )}
@@ -225,8 +225,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded inline-block border-l-2" style={{ backgroundColor: "rgba(99,102,241,0.15)", borderLeftColor: "#6366F1" }}></span> public holiday</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded inline-block border-l-2" style={{ backgroundColor: "rgba(254,111,97,0.15)", borderLeftColor: "#FE6F61" }}></span> event</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: "#6366F1" }}></span> public holiday</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: "#FE6F61" }}></span> event</span>
           <span className="flex items-center gap-1"><Clock size={12} className="text-amber-500" /> pending approval</span>
         </div>
       </div>
@@ -255,7 +255,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5">
-        <span className="text-slate-800 text-base" style={{ fontFamily: "'DM Serif Display', serif" }}>{MONTH_NAMES[month]} {year}</span>
+        <span className="text-slate-800 text-lg leading-tight" style={{ fontFamily: "'DM Serif Display', serif" }}>{MONTH_NAMES[month]} {year}</span>
         {monthLocked && <Lock size={12} className="text-slate-400" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
@@ -327,7 +327,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                   return (
                     <div key={r.id} className={`text-[10px] px-1 py-0.5 rounded font-medium flex items-center gap-0.5 min-w-0 ${LEAVE_TYPES[r.type]?.chip || "bg-slate-100 text-slate-600"}`}>
                       <span className="truncate">{firstName}</span>
-                      <span className="opacity-60 shrink-0 font-bold text-[9px]">{r.type}</span>
+                      <span className="opacity-60 shrink-0 font-bold text-[10px]">{r.type}</span>
                     </div>
                   );
                 })}
@@ -336,7 +336,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
 
               {/* Slot counter — small corner text */}
               {inMonth && (
-                <div className={`text-[9px] font-semibold mt-auto self-end ${isFull ? "text-red-500" : isNearFull ? "text-amber-500" : "text-slate-300"}`}>
+                <div className={`text-[10px] font-semibold mt-auto self-end ${isFull ? "text-red-500" : isNearFull ? "text-amber-500" : "text-slate-300"}`}>
                   {used}/{max}
                 </div>
               )}
@@ -449,7 +449,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
         </div>
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-emerald-700 to-green-800 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold">
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-emerald-800 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold">
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-6">No leave planned for this day.</div> : (
@@ -618,7 +618,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-emerald-600 mt-0.5 shrink-0" /><div>{aDates.join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-lg py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
-              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-gradient-to-r from-emerald-700 to-green-800 text-white rounded-lg py-2 text-sm font-semibold">Confirm & Submit</button>
+              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-emerald-800 text-white rounded-lg py-2 text-sm font-semibold">Confirm & Submit</button>
             </div>
           </div>
         </div>
@@ -648,13 +648,13 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
             <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-600 inline-block"></span>Annual Leave (AL)</span>
+                <span className="text-xs text-slate-700 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-600 inline-block"></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-amber-600" : "text-emerald-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>Public Holiday (PH)</span>
+                <span className="text-xs text-slate-700 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>Public Holiday (PH)</span>
                 <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-amber-600" : "text-emerald-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
                 </span>
@@ -696,7 +696,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0} className="w-full bg-gradient-to-r from-emerald-700 to-green-800 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={handleSubmit} disabled={members.length === 0} className="w-full bg-emerald-800 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
