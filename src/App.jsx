@@ -8,16 +8,16 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 const LEAVE_TYPES = {
-  A: { label: "A", color: "bg-purple-500" },
-  B: { label: "B", color: "bg-pink-500" },
-  C: { label: "C", color: "bg-fuchsia-500" },
-  OFF: { label: "OFF", color: "bg-slate-500" },
-  AL: { label: "AL", color: "bg-blue-500" },
-  PH: { label: "PH", color: "bg-violet-500" },
-  BL: { label: "BL", color: "bg-green-500" },
-  CCL: { label: "CCL", color: "bg-teal-500" },
-  RO: { label: "RO", color: "bg-amber-500" },
-  UPL: { label: "UPL", color: "bg-orange-500" },
+  A:   { label: "A",   color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
+  B:   { label: "B",   color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
+  C:   { label: "C",   color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
+  OFF: { label: "OFF", color: "bg-slate-500",  chip: "bg-slate-100 text-slate-700" },
+  AL:  { label: "AL",  color: "bg-green-600",  chip: "bg-green-50 text-green-800" },
+  PH:  { label: "PH",  color: "bg-amber-500",  chip: "bg-amber-50 text-amber-800" },
+  BL:  { label: "BL",  color: "bg-violet-600", chip: "bg-violet-50 text-violet-800" },
+  CCL: { label: "CCL", color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
+  RO:  { label: "RO",  color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
+  UPL: { label: "UPL", color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;
@@ -175,7 +175,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+    <div className="min-h-screen text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", backgroundColor: "#F6F5F1" }}>
       {loadError && <div className="mb-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <div className="bg-gradient-to-r from-emerald-800 to-green-900 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
@@ -254,8 +254,9 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-sm text-slate-700 flex items-center gap-1.5">
-        {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-400" />}
+      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5">
+        <span className="text-slate-800 text-base" style={{ fontFamily: "'DM Serif Display', serif" }}>{MONTH_NAMES[month]} {year}</span>
+        {monthLocked && <Lock size={12} className="text-slate-400" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
         {DAY_NAMES.map(d => <div key={d} className="text-center py-1 font-medium">{d}</div>)}
@@ -285,6 +286,10 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
             const primary = dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0];
             cellStyle = { backgroundColor: getLabelBg(primary.text) };
             leftBorderStyle = { borderLeftWidth: "3px", borderLeftColor: getLabelBorder(primary.text), borderLeftStyle: "solid" };
+          } else if (inMonth && used > 0) {
+            if (used > max) cellStyle = { backgroundColor: "rgba(220,38,38,0.10)" };
+            else if (used >= max) cellStyle = { backgroundColor: "rgba(217,119,6,0.16)" };
+            else cellStyle = { backgroundColor: "rgba(217,119,6,0.07)" };
           }
 
           // Slot pill colour: green = open, amber = 1 slot left, red = full
@@ -314,26 +319,25 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                 </div>
               )}
 
-              {/* Leave type dots instead of full name chips — saves vertical space */}
+              {/* Leave chips — light bg, colored text, first name + type */}
               <div className="flex-1 flex flex-col gap-0.5 overflow-hidden">
                 {approvedReqs.slice(0, 5).map(r => {
                   const member = members.find(m => m.id === r.memberId);
-                  const name = member ? member.name : "?";
-                  const shortName = name.length > 10 ? name.slice(0, 9) + "…" : name;
+                  const firstName = member ? member.name.split(" ")[0] : "?";
                   return (
-                    <div key={r.id} className={`text-[10px] px-1.5 py-0.5 rounded text-white truncate font-medium flex items-center gap-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>
-                      <span className="truncate">{shortName}</span>
-                      <span className="opacity-75 shrink-0">{r.type}</span>
+                    <div key={r.id} className={`text-[10px] px-1 py-0.5 rounded font-medium flex items-center gap-0.5 min-w-0 ${LEAVE_TYPES[r.type]?.chip || "bg-slate-100 text-slate-600"}`}>
+                      <span className="truncate">{firstName}</span>
+                      <span className="opacity-60 shrink-0 font-bold text-[9px]">{r.type}</span>
                     </div>
                   );
                 })}
                 {approvedReqs.length > 5 && <div className="text-[10px] text-slate-400">+{approvedReqs.length - 5} more</div>}
               </div>
 
-              {/* Slot counter — prominent pill, colour-coded */}
+              {/* Slot counter — small corner text */}
               {inMonth && (
-                <div className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full mt-auto self-start ${slotColor}`}>
-                  {used}/{max}{isFull ? " full" : ""}
+                <div className={`text-[9px] font-semibold mt-auto self-end ${isFull ? "text-red-500" : isNearFull ? "text-amber-500" : "text-slate-300"}`}>
+                  {used}/{max}
                 </div>
               )}
             </button>
@@ -644,13 +648,13 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
             <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>Annual Leave (AL)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-600 inline-block"></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-amber-600" : "text-emerald-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-violet-500 inline-block"></span>Public Holiday (PH)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>Public Holiday (PH)</span>
                 <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-amber-600" : "text-emerald-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
                 </span>
@@ -909,13 +913,13 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
               </div>
               <div className="flex items-center gap-4 flex-wrap text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
+                  <span className="w-2 h-2 rounded-full bg-green-600 inline-block"></span>
                   <span className="text-slate-500 font-medium">AL:</span>
                   <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({au} used · <span className={ar === 0 ? "text-red-500 font-semibold" : "text-emerald-700 font-semibold"}>{ar} left</span>)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-violet-500 inline-block"></span>
+                  <span className="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
                   <span className="text-slate-500 font-medium">PH:</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({pu} used · <span className={pr === 0 ? "text-red-500 font-semibold" : "text-emerald-700 font-semibold"}>{pr} left</span>)</span>
