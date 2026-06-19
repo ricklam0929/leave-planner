@@ -8,16 +8,16 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 const LEAVE_TYPES = {
-  A:   { label: "A",   color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
-  B:   { label: "B",   color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
-  C:   { label: "C",   color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
-  OFF: { label: "OFF", color: "bg-slate-500",  chip: "bg-slate-100 text-slate-700" },
-  AL:  { label: "AL",  color: "bg-green-600",  chip: "bg-green-50 text-green-800" },
-  PH:  { label: "PH",  color: "bg-amber-500",  chip: "bg-amber-50 text-amber-800" },
-  BL:  { label: "BL",  color: "bg-violet-600", chip: "bg-violet-50 text-violet-800" },
-  CCL: { label: "CCL", color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
-  RO:  { label: "RO",  color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
-  UPL: { label: "UPL", color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
+  A:   { label: "A",   full: "Shift A",            color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
+  B:   { label: "B",   full: "Shift B",            color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
+  C:   { label: "C",   full: "Shift C",            color: "bg-slate-400",  chip: "bg-slate-100 text-slate-600" },
+  OFF: { label: "OFF", full: "Day Off",            color: "bg-slate-500",  chip: "bg-slate-100 text-slate-700" },
+  AL:  { label: "AL",  full: "Annual Leave",       color: "bg-green-600",  chip: "bg-green-50 text-green-800" },
+  PH:  { label: "PH",  full: "Public Holiday",     color: "bg-amber-500",  chip: "bg-amber-50 text-amber-800" },
+  BL:  { label: "BL",  full: "Birthday Leave",     color: "bg-violet-600", chip: "bg-violet-50 text-violet-800" },
+  CCL: { label: "CCL", full: "Compassionate Leave", color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
+  RO:  { label: "RO",  full: "Rostered Off",       color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
+  UPL: { label: "UPL", full: "Unpaid Leave",       color: "bg-sky-600",    chip: "bg-sky-50 text-sky-800" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;
@@ -261,7 +261,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
               <span className={`w-2.5 h-2.5 rounded-full ${LEAVE_TYPES[k].color}`}></span>
-              <span className="text-slate-600 font-medium">{k}</span>
+              <span className="text-slate-600 font-medium" title={LEAVE_TYPES[k].full}>{k}</span>
             </div>
           ))}
         </div>
@@ -347,9 +347,8 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                   const member = members.find(m => m.id === r.memberId);
                   const firstName = member ? member.name.split(" ")[0] : "?";
                   return (
-                    <div key={r.id} className={`text-[10px] px-1 py-0.5 rounded font-medium flex items-center gap-0.5 min-w-0 ${LEAVE_TYPES[r.type]?.chip || "bg-slate-100 text-slate-600"}`}>
+                    <div key={r.id} title={`${member?.name || "?"} — ${LEAVE_TYPES[r.type]?.full || r.type}`} className={`text-[10px] px-1 py-0.5 rounded font-medium min-w-0 ${LEAVE_TYPES[r.type]?.chip || "bg-slate-100 text-slate-600"}`}>
                       <span className="truncate">{firstName}</span>
-                      <span className="opacity-60 shrink-0 font-bold text-[10px]">{r.type}</span>
                     </div>
                   );
                 })}
@@ -745,7 +744,6 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-emerald-200" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
       {pwError && <div className="text-sm text-red-600 mb-2">{pwError}</div>}
       <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg py-2 text-sm font-semibold">Log in</button>
-      <div className="text-xs text-slate-400 mt-3">Default password: manager123</div>
     </div>
   );
 
@@ -935,10 +933,10 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
                   <button onClick={() => startEditName(m)} className="flex-1 font-medium text-slate-700 text-sm min-w-[100px] text-left hover:text-emerald-700 flex items-center gap-1 group"><span>{m.name}</span><Pencil size={11} className="opacity-0 group-hover:opacity-40 transition" /></button>
                 )}
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
-                  <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-emerald-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> KH
+                  <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-emerald-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> <span title="Keyholder">KH</span>
                 </label>
                 <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.passcode ? "set" : "none"}</span>
-                {m.passcode && <ConfirmButton label="Reset PC" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
+                {m.passcode && <ConfirmButton label="Reset PC" title="Reset Passcode" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
                 <ConfirmButton label="Remove" confirmLabel="Yes, remove" className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-lg hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
               </div>
               <div className="flex items-center gap-4 flex-wrap text-xs">
