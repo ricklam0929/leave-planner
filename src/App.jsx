@@ -238,12 +238,18 @@ export default function App() {
 
 // ===================== Calendar =====================
 function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick }) {
+  const [mobileIdx, setMobileIdx] = useState(0);
   return (
     <div>
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <div className="flex items-center gap-2">
-          <button onClick={() => shiftMonths(-NUM_MONTHS)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 shadow-sm transition"><ChevronLeft size={16} /> Prev</button>
-          <button onClick={() => shiftMonths(NUM_MONTHS)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 shadow-sm transition">Next <ChevronRight size={16} /></button>
+          {/* Desktop: shift by 2 months */}
+          <button onClick={() => shiftMonths(-NUM_MONTHS)} className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 shadow-sm transition"><ChevronLeft size={16} /> Prev</button>
+          <button onClick={() => shiftMonths(NUM_MONTHS)} className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 shadow-sm transition">Next <ChevronRight size={16} /></button>
+          {/* Mobile: swipe single month */}
+          <button onClick={() => { if (mobileIdx > 0) setMobileIdx(0); else shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="sm:hidden flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 shadow-sm transition"><ChevronLeft size={16} /> Prev</button>
+          <span className="sm:hidden text-sm font-medium text-slate-600">{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
+          <button onClick={() => { if (mobileIdx < months.length - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="sm:hidden flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 shadow-sm transition">Next <ChevronRight size={16} /></button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
@@ -252,8 +258,13 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           <span className="flex items-center gap-1"><Clock size={12} className="text-amber-500" /> pending approval</span>
         </div>
       </div>
-      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+      {/* Desktop: 2-column grid */}
+      <div className="hidden sm:grid gap-4 grid-cols-2">
         {months.map(m => <MonthGrid key={`${m.year}-${m.month}`} year={m.year} month={m.month} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} />)}
+      </div>
+      {/* Mobile: single month */}
+      <div className="sm:hidden">
+        {months[mobileIdx] && <MonthGrid key={`${months[mobileIdx].year}-${months[mobileIdx].month}`} year={months[mobileIdx].year} month={months[mobileIdx].month} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} />}
       </div>
       <div className="mt-5 bg-white rounded-xl border border-slate-200 shadow-sm p-3">
         <div className="text-xs font-semibold text-slate-500 mb-2">Leave type legend</div>
@@ -726,6 +737,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
 
 // ===================== Manager View =====================
 const MANAGER_TABS = [
+  { id: "dashboard", label: "Dashboard", icon: CalendarDays },
   { id: "reports", label: "Reports & Alerts", icon: FileSpreadsheet },
   { id: "team", label: "Team Members", icon: Users },
   { id: "labels", label: "Calendar Labels", icon: Tag },
@@ -735,7 +747,7 @@ const MANAGER_TABS = [
 ];
 
 function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, alUsed, phUsed, currentYear, pendingDeletions, pendingApprovals, toast }) {
-  const [tab, setTab] = useState("reports");
+  const [tab, setTab] = useState("dashboard");
   const totalAlerts = pendingDeletions + pendingApprovals;
 
   if (!authed) return (
@@ -769,6 +781,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 min-h-[300px]">
+        {tab === "dashboard" && <DashboardPanel members={members} requests={requests} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} />}
         {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} toast={toast} />}
         {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} labels={labels} toast={toast} />}
         {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
@@ -776,6 +789,119 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
         {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} currentYear={currentYear} />}
       </div>
+    </div>
+  );
+}
+
+// ---------- Dashboard ----------
+function DashboardPanel({ members, requests, alUsed, phUsed, currentYear, pendingApprovals }) {
+  const today = new Date();
+  const thisMonth = `${today.getFullYear()}-${pad(today.getMonth() + 1)}`;
+  const nextWeekEnd = new Date(today); nextWeekEnd.setDate(today.getDate() + 14);
+
+  const approvedThisMonth = requests.filter(r => r.date.startsWith(thisMonth) && isApproved(r));
+  const leaveThisMonth = approvedThisMonth.filter(r => ["AL", "PH", "BL", "CCL", "UPL", "RO"].includes(r.type));
+
+  const upcoming = requests.filter(r => {
+    if (!isApproved(r)) return false;
+    const d = parseDateStr(r.date);
+    return d >= today && d <= nextWeekEnd && ["AL", "PH", "BL", "CCL", "UPL", "RO", "OFF"].includes(r.type);
+  }).sort((a, b) => a.date.localeCompare(b.date));
+
+  const upcomingByDate = {};
+  upcoming.forEach(r => { if (!upcomingByDate[r.date]) upcomingByDate[r.date] = []; upcomingByDate[r.date].push(r); });
+
+  const lowBalance = members.filter(m => {
+    const alLeft = (m.alBalance || 0) - alUsed(m.id, currentYear);
+    return alLeft <= 2;
+  });
+
+  const typeBreakdown = {};
+  leaveThisMonth.forEach(r => { typeBreakdown[r.type] = (typeBreakdown[r.type] || 0) + 1; });
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3">
+          <div className="text-2xl font-bold text-emerald-800">{leaveThisMonth.length}</div>
+          <div className="text-xs text-emerald-600 mt-0.5">Leave days this month</div>
+        </div>
+        <div className="bg-amber-50 border border-amber-100 rounded-xl p-3">
+          <div className="text-2xl font-bold text-amber-800">{pendingApprovals}</div>
+          <div className="text-xs text-amber-600 mt-0.5">Pending approvals</div>
+        </div>
+        <div className="bg-sky-50 border border-sky-100 rounded-xl p-3">
+          <div className="text-2xl font-bold text-sky-800">{Object.keys(upcomingByDate).length}</div>
+          <div className="text-xs text-sky-600 mt-0.5">Days with leave (next 2 wks)</div>
+        </div>
+        <div className={`${lowBalance.length > 0 ? "bg-red-50 border-red-100" : "bg-slate-50 border-slate-100"} border rounded-xl p-3`}>
+          <div className={`text-2xl font-bold ${lowBalance.length > 0 ? "text-red-700" : "text-slate-400"}`}>{lowBalance.length}</div>
+          <div className={`text-xs mt-0.5 ${lowBalance.length > 0 ? "text-red-600" : "text-slate-400"}`}>Low AL balance (≤2 days)</div>
+        </div>
+      </div>
+
+      {Object.keys(typeBreakdown).length > 0 && (
+        <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
+          <div className="text-xs font-semibold text-slate-500 mb-2">This month by type</div>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(typeBreakdown).sort((a, b) => b[1] - a[1]).map(([type, count]) => (
+              <div key={type} className={`flex items-center gap-1.5 text-xs rounded-full px-2.5 py-1 font-medium ${LEAVE_TYPES[type]?.chip || "bg-slate-100 text-slate-600"}`}>
+                <span className={`w-2 h-2 rounded-full ${LEAVE_TYPES[type]?.color || "bg-slate-400"}`}></span>
+                {LEAVE_TYPES[type]?.full || type}: {count}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-xl p-3">
+        <div className="text-xs font-semibold text-slate-500 mb-2">Upcoming leave (next 2 weeks)</div>
+        {Object.keys(upcomingByDate).length === 0 ? (
+          <div className="text-xs text-slate-400 py-2">No upcoming leave scheduled.</div>
+        ) : (
+          <div className="space-y-1.5">
+            {Object.entries(upcomingByDate).map(([date, reqs]) => {
+              const d = parseDateStr(date);
+              const dayName = DAY_NAMES[(d.getDay() + 6) % 7];
+              const isToday = date === todayStr();
+              return (
+                <div key={date} className="flex items-start gap-2 text-xs">
+                  <div className={`w-20 shrink-0 font-medium ${isToday ? "text-emerald-700" : "text-slate-500"}`}>
+                    {isToday ? "Today" : `${dayName} ${d.getDate()}/${d.getMonth() + 1}`}
+                  </div>
+                  <div className="flex flex-wrap gap-1 flex-1">
+                    {reqs.map(r => {
+                      const m = members.find(mm => mm.id === r.memberId);
+                      return (
+                        <span key={r.id} className={`px-2 py-0.5 rounded-full font-medium ${LEAVE_TYPES[r.type]?.chip || "bg-slate-100 text-slate-600"}`}>
+                          {m?.name?.split(" ")[0] || "?"} ({r.type})
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {lowBalance.length > 0 && (
+        <div className="bg-red-50 border border-red-100 rounded-xl p-3">
+          <div className="text-xs font-semibold text-red-700 mb-2">Low annual leave balance</div>
+          <div className="space-y-1">
+            {lowBalance.map(m => {
+              const left = (m.alBalance || 0) - alUsed(m.id, currentYear);
+              return (
+                <div key={m.id} className="flex items-center justify-between text-xs">
+                  <span className="text-red-800 font-medium">{m.name}</span>
+                  <span className={`font-bold ${left <= 0 ? "text-red-600" : "text-amber-600"}`}>{left} day{left !== 1 ? "s" : ""} left</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
