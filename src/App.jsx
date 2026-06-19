@@ -811,9 +811,10 @@ function DashboardPanel({ members, requests, alUsed, phUsed, currentYear, pendin
   const upcomingByDate = {};
   upcoming.forEach(r => { if (!upcomingByDate[r.date]) upcomingByDate[r.date] = []; upcomingByDate[r.date].push(r); });
 
-  const lowBalance = members.filter(m => {
-    const alLeft = (m.alBalance || 0) - alUsed(m.id, currentYear);
-    return alLeft <= 2;
+  const alPlanned = (memberId) => requests.filter(r => r.memberId === memberId && r.type === "AL" && r.date.startsWith(String(currentYear))).length;
+  const highBalance = members.filter(m => {
+    const alLeft = (m.alBalance || 0) - alPlanned(m.id);
+    return alLeft > 3;
   });
 
   const typeBreakdown = {};
@@ -834,9 +835,9 @@ function DashboardPanel({ members, requests, alUsed, phUsed, currentYear, pendin
           <div className="text-2xl font-bold text-sky-800">{Object.keys(upcomingByDate).length}</div>
           <div className="text-xs text-sky-600 mt-0.5">Days with leave (next 2 wks)</div>
         </div>
-        <div className={`${lowBalance.length > 0 ? "bg-red-50 border-red-100" : "bg-slate-50 border-slate-100"} border rounded-xl p-3`}>
-          <div className={`text-2xl font-bold ${lowBalance.length > 0 ? "text-red-700" : "text-slate-400"}`}>{lowBalance.length}</div>
-          <div className={`text-xs mt-0.5 ${lowBalance.length > 0 ? "text-red-600" : "text-slate-400"}`}>Low AL balance (≤2 days)</div>
+        <div className={`${highBalance.length > 0 ? "bg-amber-50 border-amber-100" : "bg-slate-50 border-slate-100"} border rounded-xl p-3`}>
+          <div className={`text-2xl font-bold ${highBalance.length > 0 ? "text-amber-700" : "text-slate-400"}`}>{highBalance.length}</div>
+          <div className={`text-xs mt-0.5 ${highBalance.length > 0 ? "text-amber-600" : "text-slate-400"}`}>{"Need to plan AL (>3 days left)"}</div>
         </div>
       </div>
 
@@ -886,22 +887,53 @@ function DashboardPanel({ members, requests, alUsed, phUsed, currentYear, pendin
         )}
       </div>
 
-      {lowBalance.length > 0 && (
-        <div className="bg-red-50 border border-red-100 rounded-xl p-3">
-          <div className="text-xs font-semibold text-red-700 mb-2">Low annual leave balance</div>
+      {highBalance.length > 0 && (
+        <div className="bg-amber-50 border border-amber-100 rounded-xl p-3">
+          <div className="text-xs font-semibold text-amber-700 mb-2">{"H2 AL warning — still >3 days unplanned"}</div>
           <div className="space-y-1">
-            {lowBalance.map(m => {
-              const left = (m.alBalance || 0) - alUsed(m.id, currentYear);
+            {highBalance.map(m => {
+              const left = (m.alBalance || 0) - alPlanned(m.id);
               return (
                 <div key={m.id} className="flex items-center justify-between text-xs">
-                  <span className="text-red-800 font-medium">{m.name}</span>
-                  <span className={`font-bold ${left <= 0 ? "text-red-600" : "text-amber-600"}`}>{left} day{left !== 1 ? "s" : ""} left</span>
+                  <span className="text-amber-800 font-medium">{m.name}</span>
+                  <span className="font-bold text-amber-700">{left} day{left !== 1 ? "s" : ""} unplanned</span>
                 </div>
               );
             })}
           </div>
         </div>
       )}
+
+      <div className="bg-white border border-slate-200 rounded-xl p-3">
+        <div className="text-xs font-semibold text-slate-500 mb-2">AL balance summary</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-slate-100 text-slate-400">
+                <th className="text-left py-1.5 font-medium">Name</th>
+                <th className="text-right py-1.5 font-medium">Initial</th>
+                <th className="text-right py-1.5 font-medium">Planned</th>
+                <th className="text-right py-1.5 font-medium">Remaining</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map(m => {
+                const initial = m.alBalance || 0;
+                const planned = alPlanned(m.id);
+                const remaining = initial - planned;
+                return (
+                  <tr key={m.id} className="border-b border-slate-50">
+                    <td className="py-1.5 font-medium text-slate-700">{m.name}</td>
+                    <td className="py-1.5 text-right text-slate-500">{initial}</td>
+                    <td className="py-1.5 text-right text-slate-500">{planned}</td>
+                    <td className={`py-1.5 text-right font-bold ${remaining > 3 ? "text-amber-600" : remaining <= 0 ? "text-red-500" : "text-emerald-600"}`}>{remaining}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
