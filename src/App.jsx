@@ -8,15 +8,15 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 const LEAVE_TYPES = {
-  A: { label: "A", color: "bg-purple-500" },
-  B: { label: "B", color: "bg-pink-500" },
-  C: { label: "C", color: "bg-fuchsia-500" },
+  A:   { label: "A",   color: "bg-slate-500" },
+  B:   { label: "B",   color: "bg-slate-500" },
+  C:   { label: "C",   color: "bg-slate-500" },
   OFF: { label: "OFF", color: "bg-slate-500" },
-  AL: { label: "AL", color: "bg-blue-500" },
-  PH: { label: "PH", color: "bg-violet-500" },
-  BL: { label: "BL", color: "bg-green-500" },
+  AL:  { label: "AL",  color: "bg-blue-500" },
+  PH:  { label: "PH",  color: "bg-violet-500" },
+  BL:  { label: "BL",  color: "bg-green-500" },
   CCL: { label: "CCL", color: "bg-teal-500" },
-  RO: { label: "RO", color: "bg-amber-500" },
+  RO:  { label: "RO",  color: "bg-amber-500" },
   UPL: { label: "UPL", color: "bg-orange-500" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
@@ -27,7 +27,7 @@ const PH_LABEL_COLOR = "#6366F1";
 const EVENT_LABEL_COLOR = "#4F7396";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
 function pad(n) { return String(n).padStart(2, "0"); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -247,16 +247,26 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   const currentYear = new Date().getFullYear();
   const h2Members = members.map(m => {
     const alTotal = m.alBalance || 0;
-    const h2Target = Math.ceil(alTotal / 2); // 50% must be cleared in H2
+    // H1 used = approved AL taken Jan-Jun this year
+    const h1Used = requests.filter(r =>
+      r.memberId === m.id && r.type === "AL" && isApproved(r) &&
+      r.date >= `${currentYear}-01-01` && r.date <= `${currentYear}-06-30`
+    ).length;
+    // H2 target = everything remaining after H1 (must clear 100% by Dec 31)
+    const h2Target = Math.max(alTotal - h1Used, 0);
+    // H2 used = approved AL taken Jul-Dec this year
     const h2Used = requests.filter(r =>
       r.memberId === m.id && r.type === "AL" && isApproved(r) &&
       r.date >= `${currentYear}-07-01` && r.date <= `${currentYear}-12-31`
     ).length;
-    const alLeft = Math.max(alTotal - requests.filter(r => r.memberId === m.id && r.type === "AL" && isApproved(r) && r.date.startsWith(String(currentYear))).length, 0);
-    const h2Remaining = Math.max(h2Target - h2Used, 0); // days still needed in H2
-    const warn = alLeft > 3; // more than 3 unplanned AL days = warning
-    return { ...m, alTotal, h2Target, h2Used, h2Remaining, alLeft, warn };
-  }).sort((a, b) => b.alLeft - a.alLeft); // sort by most AL left (most urgent first)
+    // Total AL left for the year
+    const alLeft = Math.max(alTotal - h1Used - h2Used, 0);
+    // Days still needed to clear H2 target
+    const h2Remaining = Math.max(h2Target - h2Used, 0);
+    // Warn if more than 3 days still uncleared and behind H2 target
+    const warn = h2Remaining > 3;
+    return { ...m, alTotal, h1Used, h2Target, h2Used, h2Remaining, alLeft, warn };
+  }).sort((a, b) => b.h2Remaining - a.h2Remaining || b.alLeft - a.alLeft); // most days still needed first
 
   const warnCount = h2Members.filter(m => m.warn).length;
 
@@ -335,13 +345,14 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
-                <div className="text-xs text-slate-400">H2 target: {m.h2Target} days · taken: {m.h2Used} · still needed: {m.h2Remaining}</div>
+                <div className="text-xs text-slate-400">H1 cleared: {m.h1Used} · H2 target: {m.h2Target} · H2 taken: {m.h2Used} · still needed: {m.h2Remaining}</div>
               </div>
               {/* AL remaining pill */}
-              <div className={`text-xs font-semibold px-2 py-1 rounded-lg shrink-0 ${m.warn ? "bg-amber-100 text-amber-700 border border-amber-200" :
-                  m.alLeft === 0 ? "bg-emerald-100 text-emerald-700 border border-emerald-200" :
-                    "bg-slate-100 text-slate-600 border border-slate-200"
-                }`}>
+              <div className={`text-xs font-semibold px-2 py-1 rounded-lg shrink-0 ${
+                m.warn ? "bg-amber-100 text-amber-700 border border-amber-200" :
+                m.alLeft === 0 ? "bg-emerald-100 text-emerald-700 border border-emerald-200" :
+                "bg-slate-100 text-slate-600 border border-slate-200"
+              }`}>
                 {m.alLeft} AL left
               </div>
               {/* Progress bar — H2 progress toward target */}
@@ -352,7 +363,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                     style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%` }}
                   />
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5 text-right">{m.h2Target > 0 ? Math.round((m.h2Used / m.h2Target) * 100) : 100}%</div>
+                <div className="text-[10px] text-slate-400 mt-0.5 text-right">{m.h2Used >= m.h2Target ? "✓ done" : `${m.h2Target > 0 ? Math.round((m.h2Used / m.h2Target) * 100) : 0}%`}</div>
               </div>
             </div>
           ))}
@@ -369,7 +380,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-sm text-slate-700 flex items-center gap-1.5">
-        {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-400" />}
+        {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
         {DAY_NAMES.map(d => <div key={d} className="text-center py-1 font-medium">{d}</div>)}
@@ -428,16 +439,15 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                 </div>
               )}
 
-              {/* Leave type dots instead of full name chips — saves vertical space */}
+              {/* Name-only chips — leave type shown via chip colour */}
               <div className="flex-1 flex flex-col gap-0.5 overflow-hidden">
                 {approvedReqs.slice(0, 5).map(r => {
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
-                  const shortName = name.length > 10 ? name.slice(0, 9) + "…" : name;
+                  const shortName = name.length > 13 ? name.slice(0, 12) + "…" : name;
                   return (
-                    <div key={r.id} className={`text-[10px] px-1.5 py-0.5 rounded text-white truncate font-medium flex items-center gap-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>
-                      <span className="truncate">{shortName}</span>
-                      <span className="opacity-75 shrink-0">{r.type}</span>
+                    <div key={r.id} className={`text-[10px] px-1.5 py-0.5 rounded text-white font-medium truncate ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>
+                      {shortName}
                     </div>
                   );
                 })}
