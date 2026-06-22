@@ -412,8 +412,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
             leftBorderStyle = { borderLeftWidth: "3px", borderLeftColor: getLabelBorder(primary.text), borderLeftStyle: "solid" };
           }
 
-          // Slot pill colour: green = open, amber = 1 slot left, red = full
-          const slotColor = isFull ? "bg-red-500 text-white" : isNearFull ? "bg-amber-400 text-white" : "bg-emerald-100 text-emerald-700";
+          // Slot counter — muted text only, no coloured pill
 
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
@@ -454,16 +453,14 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                 {approvedReqs.length > 5 && <div className="text-[10px] text-slate-400">+{approvedReqs.length - 5} more</div>}
               </div>
 
-              {/* Slot counter — capped at max, overflow shown separately */}
+              {/* Slot counter — plain text with separator line */}
               {inMonth && (
-                <div className="flex items-center gap-1 mt-auto">
-                  <div className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${slotColor}`}>
+                <div className="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between">
+                  <span className={`text-[10px] ${used >= max ? "text-red-400 font-semibold" : "text-slate-400"}`}>
                     {Math.min(used, max)}/{max}{used >= max ? " full" : ""}
-                  </div>
+                  </span>
                   {used > max && (
-                    <div className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700">
-                      +{used - max}
-                    </div>
+                    <span className="text-[10px] text-orange-400">+{used - max}</span>
                   )}
                 </div>
               )}
