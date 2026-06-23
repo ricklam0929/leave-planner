@@ -805,9 +805,9 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
-            <div className="min-w-0"><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} className={cls} style={{ maxWidth: "100%" }} /></div>
-            <div className="min-w-0"><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} style={{ maxWidth: "100%" }} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} /></div>
           </div>
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
