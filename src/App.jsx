@@ -176,7 +176,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      {loadError && <div className="mb-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
+      {loadError && <div className="mb-3 text-sm text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <div className="bg-gradient-to-r from-indigo-900 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
           <div className="flex items-center justify-between flex-wrap gap-3">
@@ -282,7 +282,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded inline-block border-l-2" style={{ backgroundColor: "rgba(99,102,241,0.15)", borderLeftColor: "#6366F1" }}></span> public holiday</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded inline-block border-l-2" style={{ backgroundColor: "rgba(79,115,150,0.15)", borderLeftColor: "#4F7396" }}></span> event</span>
-          <span className="flex items-center gap-1"><Clock size={12} className="text-amber-500" /> pending approval</span>
+          <span className="flex items-center gap-1"><Clock size={12} className="text-indigo-400" /> pending approval</span>
         </div>
       </div>
 
@@ -431,7 +431,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                   {date.getDate()}
                 </div>
                 <div className="flex items-center gap-0.5">
-                  {pendingCount > 0 && <Clock size={10} className="text-amber-500" />}
+                  {pendingCount > 0 && <Clock size={10} className="text-indigo-400" />}
                   {/* lock shown on month header only */}
                 </div>
               </div>
@@ -589,7 +589,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                   const member = members.find(m => m.id === r.memberId);
                   const pending = r.status === "pending";
                   return (
-                    <div key={r.id} className={`flex flex-col p-2.5 rounded-xl border transition ${pending ? "border-amber-200 border-dashed bg-amber-50" : "border-slate-100 hover:border-slate-200"}`}>
+                    <div key={r.id} className={`flex flex-col p-2.5 rounded-xl border transition ${pending ? "border-indigo-200 border-dashed bg-indigo-50/50" : "border-slate-100 hover:border-slate-200"}`}>
                       {/* Clickable row with chevron hint */}
                       <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
                         <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
@@ -598,7 +598,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                           <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition" />
                         </div>
                       </button>
-                      {pending && <div className="text-xs text-amber-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
+                      {pending && <div className="text-xs text-indigo-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
                       {r.reason && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
                       <div className="flex items-center gap-2 mt-2 flex-wrap">
                         {locked && !managerAuthed
@@ -616,7 +616,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                               <>
                                 <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
                                 {r.deletionRequested ? (
-                                  <ConfirmButton label="Deletion pending — cancel?" confirmLabel="Yes, cancel" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-amber-300 text-amber-600 bg-amber-50" onConfirm={() => toggleDeletionFlag(r)} />
+                                  <ConfirmButton label="Deletion pending — cancel?" confirmLabel="Yes, cancel" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-indigo-200 text-indigo-600 bg-indigo-50" onConfirm={() => toggleDeletionFlag(r)} />
                                 ) : (
                                   <ConfirmButton label="Ask manager to remove" confirmLabel="Yes, flag for manager" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => toggleDeletionFlag(r)} />
                                 )}
@@ -643,9 +643,9 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
               {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(currentYear))).sort((a, b) => a.date.localeCompare(b.date)).map(r => (
                 <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1 gap-2">
                   <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
-                  {r.status === "pending" && <Clock size={12} className="text-amber-500" />}
+                  {r.status === "pending" && <Clock size={12} className="text-indigo-400" />}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-                  {r.deletionRequested && <Trash2 size={12} className="text-amber-500" />}
+                  {r.deletionRequested && <Trash2 size={12} className="text-indigo-400" />}
                   <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
                 </div>
               ))}
@@ -750,11 +750,11 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50" onClick={onClose}>
         <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
-            <div className="font-semibold text-slate-800 flex items-center gap-2"><Clock size={16} className="text-amber-500" />Manager Approval Needed</div>
+            <div className="font-semibold text-slate-800 flex items-center gap-2"><Clock size={16} className="text-indigo-500" />Manager Approval Needed</div>
             <button onClick={onClose}><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
-            <div className="text-sm text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
+            <div className="text-sm text-slate-600 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
               <div className="font-medium mb-1">{pDates.join(", ")}</div>
               These date{pDates.length !== 1 ? "s" : ""} exceed the slot limit and will be <span className="font-semibold">pending</span> until a manager approves them.
             </div>
@@ -778,7 +778,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           <button onClick={onClose}><X size={20} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
-          {members.length === 0 && <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg p-2">No team members yet. Add them in the Manager page first.</div>}
+          {members.length === 0 && <div className="text-sm text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg p-2">No team members yet. Add them in the Manager page first.</div>}
           <div>
             <label className="text-xs font-medium text-slate-500">Team member</label>
             <select value={memberId} onChange={e => setMemberId(e.target.value)} className={cls}>
@@ -792,13 +792,13 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>Annual Leave (AL)</span>
-                <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-amber-600" : "text-indigo-700"}`}>
+                <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-indigo-600" : "text-indigo-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-violet-500 inline-block"></span>Public Holiday (PH)</span>
-                <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-amber-600" : "text-indigo-700"}`}>
+                <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-indigo-600" : "text-indigo-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
@@ -824,8 +824,8 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
                   const ac = requests.filter(r => r.date === d && isApproved(r)).length;
                   const willPend = !dLocked && ac >= settings.maxSlotsPerDay;
                   return (
-                    <div key={d} className={`flex items-center justify-between px-3 py-1.5 ${dLocked ? "bg-slate-100" : willPend ? "bg-amber-50" : ""}`}>
-                      <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-amber-500" />}</span>
+                    <div key={d} className={`flex items-center justify-between px-3 py-1.5 ${dLocked ? "bg-slate-100" : willPend ? "bg-indigo-50/50" : ""}`}>
+                      <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-indigo-400" />}</span>
                       <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200">
                         {LEAVE_KEYS.map(k => <option key={k} value={k}>{k}</option>)}
                       </select>
@@ -912,8 +912,8 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
   const due = REPORT_DAY - today.getDate();
   let ds, dc, db;
   if (due > 0) { ds = `Due in ${due} day${due !== 1 ? "s" : ""} (by the ${REPORT_DAY}th)`; dc = "text-slate-600"; db = "bg-slate-50 border-slate-100"; }
-  else if (due === 0) { ds = `Due today (the ${REPORT_DAY}th)`; dc = "text-amber-700"; db = "bg-amber-50 border-amber-100"; }
-  else { ds = `Overdue by ${-due} day${-due !== 1 ? "s" : ""}`; dc = "text-red-700"; db = "bg-red-50 border-red-100"; }
+  else if (due === 0) { ds = `Due today (the ${REPORT_DAY}th)`; dc = "text-indigo-700"; db = "bg-indigo-50 border-indigo-100"; }
+  else { ds = `Overdue by ${-due} day${-due !== 1 ? "s" : ""}`; dc = "text-indigo-800"; db = "bg-indigo-50 border-indigo-200"; }
   const pdel = requests.filter(r => r.deletionRequested);
   const pappr = requests.filter(r => r.status === "pending");
   const [selAppr, setSelAppr] = useState(new Set());
@@ -939,9 +939,9 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
   return (
     <div className="space-y-5">
       {pappr.length > 0 && (
-        <div className="border border-amber-200 bg-amber-50 rounded-xl p-3">
-          <div className="font-semibold text-amber-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
-          <p className="text-xs text-amber-600 mb-2">These requests exceed the daily slot limit. Approve to add to calendar or reject to remove.</p>
+        <div className="border border-indigo-200 bg-indigo-50 rounded-xl p-3">
+          <div className="font-semibold text-indigo-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
+          <p className="text-xs text-indigo-600 mb-2">These requests exceed the daily slot limit. Approve to add to calendar or reject to remove.</p>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <button onClick={approveSelected} disabled={selAppr.size === 0} className={`text-xs bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
             <ConfirmButton label={`Reject Selected (${selAppr.size})`} confirmLabel="Yes, reject selected" disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onConfirm={rejectSelected} />
@@ -950,7 +950,7 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
           <div className="space-y-2">
             {pappr.map(r => {
               const m = members.find(mm => mm.id === r.memberId); const ac = requests.filter(x => x.date === r.date && isApproved(x)).length; return (
-                <div key={r.id} className="flex items-center gap-2 border border-amber-100 bg-white rounded-lg p-2 text-sm">
+                <div key={r.id} className="flex items-center gap-2 border border-indigo-100 bg-white rounded-lg p-2 text-sm">
                   <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-indigo-700" />
                   <div className="flex-1">
                     <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {r.date} <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ml-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span></div>
@@ -966,8 +966,8 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
         </div>
       )}
       {pdel.length > 0 && (
-        <div className="border border-amber-200 bg-amber-50 rounded-xl p-3">
-          <div className="font-semibold text-amber-700 mb-2 flex items-center gap-1.5"><AlertTriangle size={16} />Pending Deletion Requests ({pdel.length})</div>
+        <div className="border border-indigo-200 bg-indigo-50 rounded-xl p-3">
+          <div className="font-semibold text-indigo-700 mb-2 flex items-center gap-1.5"><AlertTriangle size={16} />Pending Deletion Requests ({pdel.length})</div>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <ConfirmButton label={`Delete Selected (${selDel.size})`} confirmLabel="Yes, delete selected" disabled={selDel.size === 0} className="text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 min-h-[36px]" onConfirm={deleteSelected} />
             <button onClick={keepSelected} disabled={selDel.size === 0} className={`text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50 ${selDel.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}>Keep Selected ({selDel.size})</button>
@@ -976,7 +976,7 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
           <div className="space-y-2">
             {pdel.map(r => {
               const m = members.find(mm => mm.id === r.memberId); return (
-                <div key={r.id} className="flex items-center gap-2 border border-amber-100 bg-white rounded-lg p-2 text-sm">
+                <div key={r.id} className="flex items-center gap-2 border border-indigo-100 bg-white rounded-lg p-2 text-sm">
                   <input type="checkbox" checked={selDel.has(r.id)} onChange={() => toggle(setSelDel, r.id)} className="accent-indigo-700" />
                   <div className="flex-1">
                     <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {r.date} <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ml-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span></div>
@@ -1005,7 +1005,7 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
                   <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
                     <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
                     <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
-                    {r.status === "pending" && <Clock size={12} className="text-amber-500" />}
+                    {r.status === "pending" && <Clock size={12} className="text-indigo-400" />}
                     {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
                     <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
                   </div>
@@ -1230,8 +1230,8 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
             <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-lg px-3 py-2 hover:border-slate-200 transition">
               <span className="text-slate-500 whitespace-nowrap w-24 shrink-0">{r.date}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium shrink-0 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
-              {r.status === "pending" && <Clock size={12} className="text-amber-500 shrink-0" />}
-              {r.deletionRequested && <Trash2 size={12} className="text-amber-500 shrink-0" />}
+              {r.status === "pending" && <Clock size={12} className="text-indigo-400 shrink-0" />}
+              {r.deletionRequested && <Trash2 size={12} className="text-indigo-400 shrink-0" />}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
               <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
@@ -1263,7 +1263,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5">
                   {mReqs.length} record{mReqs.length !== 1 ? "s" : ""}
-                  {pending > 0 && <span className="ml-2 text-amber-500">{pending} pending</span>}
+                  {pending > 0 && <span className="ml-2 text-indigo-500">{pending} pending</span>}
                   {flagged > 0 && <span className="ml-2 text-red-400">{flagged} flagged</span>}
                 </div>
               </div>
