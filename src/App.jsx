@@ -806,7 +806,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); if (v > end) setEnd(v); }} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} className={cls} /></div>
             <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} /></div>
           </div>
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
