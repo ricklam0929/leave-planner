@@ -772,7 +772,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
   const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-indigo-600" />New Leave Request</div>
           <button onClick={onClose}><X size={20} className="text-slate-400" /></button>
@@ -805,9 +805,9 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} className={cls} /></div>
-            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} /></div>
+          <div className="grid grid-cols-2 gap-2" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
+            <div className="min-w-0"><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} className={cls} style={{ maxWidth: "100%" }} /></div>
+            <div className="min-w-0"><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} style={{ maxWidth: "100%" }} /></div>
           </div>
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
