@@ -201,7 +201,7 @@ export default function App() {
         {view === "manager" && <ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} pendingDeletions={pendingDeletions} pendingApprovals={pendingApprovals} />}
       </div>
 
-      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} />}
+      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} managerAuthed={managerAuthed} />}
       {showRequestModal && <RequestModal members={members} requests={requests} settings={settings} lockedSet={lockedSet} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); }} defaultDate={requestDefaultDate} />}
 
       {/* FAB hidden when any modal is open */}
@@ -547,7 +547,7 @@ function EditRequestModal({ request, onSave, onClose }) {
 }
 
 // ===================== Day Modal =====================
-function DayModal({ dateStr, requests, members, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, allRequests, currentYear, onRequestLeave }) {
+function DayModal({ dateStr, requests, members, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, allRequests, currentYear, onRequestLeave, managerAuthed }) {
   const dayRequests = requests.filter(r => r.date === dateStr);
   const approvedCount = dayRequests.filter(isApproved).length;
   const date = parseDateStr(dateStr);
@@ -565,7 +565,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
           <div>
-            <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-emerald-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}</div>
+            <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-emerald-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}{managerAuthed && <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-full px-2 py-0.5">Manager</span>}</div>
             <div className="text-xs text-slate-400 mt-0.5">{approvedCount}/{settings.maxSlotsPerDay} slots used</div>
             {manuallyLocked && <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><ShieldAlert size={12} />Locked by manager{lockReason ? `: ${lockReason}` : ""}</div>}
           </div>
@@ -593,17 +593,29 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                       </button>
                       {pending && <div className="text-xs text-amber-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
                       {r.reason && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
-                      <div className="flex items-center gap-2 mt-2">
-                        {locked ? <span className="text-xs text-slate-400 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span> : (
-                          <>
-                            <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
-                            {r.deletionRequested ? (
-                              <ConfirmButton label="Deletion pending — cancel?" confirmLabel="Yes, cancel" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-amber-300 text-amber-600 bg-amber-50" onConfirm={() => toggleDeletionFlag(r)} />
-                            ) : (
-                              <ConfirmButton label="Ask manager to remove" confirmLabel="Yes, flag for manager" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => toggleDeletionFlag(r)} />
-                            )}
-                          </>
-                        )}
+                      <div className="flex items-center gap-2 mt-2 flex-wrap">
+                        {locked && !managerAuthed
+                          ? <span className="text-xs text-slate-400 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span>
+                          : managerAuthed
+                            ? (
+                              // Manager: direct edit + delete, no passcode, bypasses lock
+                              <>
+                                <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
+                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => updateRequests(allRequests.filter(x => x.id !== r.id))} />
+                              </>
+                            )
+                            : (
+                              // Staff: passcode-gated edit, flag for deletion
+                              <>
+                                <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
+                                {r.deletionRequested ? (
+                                  <ConfirmButton label="Deletion pending — cancel?" confirmLabel="Yes, cancel" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-amber-300 text-amber-600 bg-amber-50" onConfirm={() => toggleDeletionFlag(r)} />
+                                ) : (
+                                  <ConfirmButton label="Ask manager to remove" confirmLabel="Yes, flag for manager" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => toggleDeletionFlag(r)} />
+                                )}
+                              </>
+                            )
+                        }
                       </div>
                     </div>
                   );
@@ -1184,25 +1196,74 @@ function SettingsPanel({ settings, updateSettings }) {
 
 // ---------- All Requests ----------
 function LogPanel({ members, requests, updateRequests, currentYear }) {
+  const [selectedMemberId, setSelectedMemberId] = useState(null);
+  const [editingRequest, setEditingRequest] = useState(null);
+
+  function handleSaveEdit(updated) {
+    updateRequests(requests.map(r => r.id === updated.id ? updated : r));
+    setEditingRequest(null);
+  }
+
+  const yearRequests = requests.filter(r => r.date.startsWith(String(currentYear)));
+
+  // If viewing a specific member
+  if (selectedMemberId) {
+    const member = members.find(m => m.id === selectedMemberId);
+    const memberReqs = yearRequests.filter(r => r.memberId === selectedMemberId).sort((a, b) => a.date.localeCompare(b.date));
+    return (
+      <div>
+        <button onClick={() => setSelectedMemberId(null)} className="text-xs text-emerald-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />All staff</button>
+        <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">
+          <ClipboardList size={16} className="text-emerald-600" />{member ? member.name : "Unknown"} — Leave History {currentYear}
+        </div>
+        <div className="text-xs text-slate-400 mb-3">{memberReqs.length} record{memberReqs.length !== 1 ? "s" : ""}</div>
+        <div className="space-y-1 max-h-[440px] overflow-y-auto">
+          {memberReqs.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No leave records for this year.</div>}
+          {memberReqs.map(r => (
+            <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-lg px-3 py-2 hover:border-slate-200 transition">
+              <span className="text-slate-500 whitespace-nowrap w-24 shrink-0">{r.date}</span>
+              <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium shrink-0 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
+              {r.status === "pending" && <Clock size={12} className="text-amber-500 shrink-0" />}
+              {r.deletionRequested && <Trash2 size={12} className="text-amber-500 shrink-0" />}
+              {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
+              <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
+              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+            </div>
+          ))}
+        </div>
+        {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} />}
+      </div>
+    );
+  }
+
+  // Member list view
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><ClipboardList size={16} className="text-emerald-600" />All Leave Requests ({currentYear})</div>
-      <div className="max-h-[480px] overflow-y-auto space-y-1">
-        {requests.filter(r => r.date.startsWith(String(currentYear))).sort((a, b) => a.date.localeCompare(b.date)).map(r => {
-          const m = members.find(mm => mm.id === r.memberId);
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-emerald-600" />Leave History by Staff ({currentYear})</div>
+      <div className="text-xs text-slate-400 mb-3">Select a staff member to view and edit their records.</div>
+      <div className="space-y-1.5 max-h-[480px] overflow-y-auto">
+        {members.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No team members yet.</div>}
+        {members.map(m => {
+          const mReqs = yearRequests.filter(r => r.memberId === m.id);
+          const pending = mReqs.filter(r => r.status === "pending").length;
+          const flagged = mReqs.filter(r => r.deletionRequested).length;
           return (
-            <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
-              <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
-              <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
-              {r.status === "pending" && <Clock size={12} className="text-amber-500" />}
-              {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-              {r.deletionRequested && <Trash2 size={12} className="text-amber-500" />}
-              <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
-              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50 ml-2" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
-            </div>
+            <button key={m.id} onClick={() => setSelectedMemberId(m.id)}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/30 transition text-left">
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                  {m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  {mReqs.length} record{mReqs.length !== 1 ? "s" : ""}
+                  {pending > 0 && <span className="ml-2 text-amber-500">{pending} pending</span>}
+                  {flagged > 0 && <span className="ml-2 text-red-400">{flagged} flagged</span>}
+                </div>
+              </div>
+              <ChevronRight size={16} className="text-slate-300 shrink-0" />
+            </button>
           );
         })}
-        {requests.filter(r => r.date.startsWith(String(currentYear))).length === 0 && <div className="text-sm text-slate-400 text-center py-3">No leave requests recorded yet.</div>}
       </div>
     </div>
   );
