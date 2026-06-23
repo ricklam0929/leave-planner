@@ -224,6 +224,7 @@ export default function App() {
 function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick }) {
   // Mobile: track which of the NUM_MONTHS to show (0 or 1)
   const [mobileIdx, setMobileIdx] = useState(0);
+  const [swipeHintVisible, setSwipeHintVisible] = useState(() => !localStorage.getItem("lp_swiped"));
   const touchStartX = useRef(null);
 
   function handleTouchStart(e) { touchStartX.current = e.touches[0].clientX; }
@@ -231,13 +232,12 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     if (touchStartX.current === null) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     touchStartX.current = null;
-    if (Math.abs(dx) < 40) return; // ignore tiny swipes
+    if (Math.abs(dx) < 40) return;
+    if (swipeHintVisible) { localStorage.setItem("lp_swiped", "1"); setSwipeHintVisible(false); }
     if (dx < 0) {
-      // swipe left = next
       if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1);
       else { shiftMonths(NUM_MONTHS); setMobileIdx(0); }
     } else {
-      // swipe right = prev
       if (mobileIdx > 0) setMobileIdx(mobileIdx - 1);
       else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); }
     }
@@ -299,8 +299,10 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
             <span className="text-sm font-semibold text-slate-700">{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
             <button onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
           </div>
-          <p className="text-center text-xs text-slate-400 mb-2">Swipe left or right to change month</p>
-          {months[mobileIdx] && <MonthGrid year={months[mobileIdx].year} month={months[mobileIdx].month} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} />}
+          {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
+          <div key={`${months[mobileIdx]?.year}-${months[mobileIdx]?.month}`} className="animate-[fadeIn_200ms_ease-out]">
+            {months[mobileIdx] && <MonthGrid year={months[mobileIdx].year} month={months[mobileIdx].month} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} />}
+          </div>
         </div>
 
         {/* Desktop 2-column view */}
@@ -309,15 +311,20 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
       </div>
 
-      {/* Leave type legend */}
-      <div className="mt-5 bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-        <div className="text-xs font-semibold text-slate-500 mb-2">Leave type legend</div>
-        <div className="flex flex-wrap gap-2">
+      {/* Leave type legend — dots only on mobile, full on desktop */}
+      <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
+        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full">
+          <div className="text-xs font-semibold text-slate-500 mb-1 w-full">Leave type legend</div>
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
               <span className={`w-2.5 h-2.5 rounded-full ${LEAVE_TYPES[k].color}`}></span>
-              <span className="text-slate-600 font-medium">{k}</span>
+              <span className="text-slate-600 font-medium" title={LEAVE_TYPES[k].full}>{k}</span>
             </div>
+          ))}
+        </div>
+        <div className="sm:hidden flex items-center gap-1 px-1">
+          {LEAVE_KEYS.map(k => (
+            <span key={k} title={`${k} — ${LEAVE_TYPES[k].full}`} className={`w-3 h-3 rounded-full ${LEAVE_TYPES[k].color}`}></span>
           ))}
         </div>
       </div>
