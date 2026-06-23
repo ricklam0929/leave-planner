@@ -166,7 +166,7 @@ export default function App() {
   }
 
   if (!loaded) return (
-    <div className="min-h-screen flex items-center justify-center p-8" style={{ fontFamily: "'Satoshi', sans-serif" }}>
+    <div className="min-h-screen flex items-center justify-center p-8" style={{ fontFamily: "'Montserrat', sans-serif" }}>
       <div className="text-center text-slate-400">
         <CalendarDays className="w-8 h-8 mx-auto mb-2 animate-pulse" />
         <div className="text-sm">Loading leave planner…</div>
@@ -175,7 +175,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Satoshi', sans-serif" }}>
+    <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Montserrat', sans-serif" }}>
       {loadError && <div className="mb-3 text-sm text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <div className="bg-gradient-to-r from-indigo-900 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
