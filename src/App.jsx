@@ -166,7 +166,7 @@ export default function App() {
   }
 
   if (!loaded) return (
-    <div className="min-h-screen flex items-center justify-center p-8" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+    <div className="min-h-screen flex items-center justify-center p-8" style={{ fontFamily: "'Satoshi', sans-serif" }}>
       <div className="text-center text-slate-400">
         <CalendarDays className="w-8 h-8 mx-auto mb-2 animate-pulse" />
         <div className="text-sm">Loading leave planner…</div>
@@ -175,7 +175,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+    <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Satoshi', sans-serif" }}>
       {loadError && <div className="mb-3 text-sm text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <div className="bg-gradient-to-r from-indigo-900 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
@@ -386,7 +386,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-sm text-slate-700 flex items-center gap-1.5">
+      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 flex items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
         {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
