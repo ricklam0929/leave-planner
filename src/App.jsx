@@ -769,7 +769,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
     );
   }
 
-  const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400";
+  const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 bg-white appearance-none";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden" onClick={e => e.stopPropagation()}>
