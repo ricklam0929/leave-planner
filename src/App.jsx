@@ -296,7 +296,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="block sm:hidden">
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
-            <span className="text-sm font-semibold text-slate-700">{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
+            <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
             <button onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
           </div>
           {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
@@ -386,7 +386,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 flex items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+      <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
         {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
