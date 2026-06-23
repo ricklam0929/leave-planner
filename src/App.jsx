@@ -212,7 +212,7 @@ export default function App() {
           const defaultStart = `${bm.year}-${pad(bm.month + 1)}-01`;
           setRequestDefaultDate(defaultStart);
           setShowRequestModal(true);
-        }} className="fixed bottom-5 right-5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm transition flex items-center gap-2">
+        }} className="fixed bottom-5 right-5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm tracking-wide transition flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
           <Plus size={18} /> Request Leave
         </button>
       )}
@@ -580,7 +580,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
         </div>
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold">
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-6">No leave planned for this day.</div> : (
@@ -866,7 +866,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <div className="flex items-center gap-2 mb-3"><div className="bg-indigo-50 rounded-lg p-2"><Lock size={18} className="text-indigo-700" /></div><div className="font-semibold text-slate-800">Manager Login</div></div>
       <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-indigo-200" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
       {pwError && <div className="text-sm text-red-600 mb-2">{pwError}</div>}
-      <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold">Log in</button>
+      <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Log in</button>
       <div className="text-xs text-slate-400 mt-3">Contact your store manager if you need access.</div>
     </div>
   );
@@ -880,7 +880,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium transition ${tab === t.id ? "bg-indigo-700 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}>
+                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-indigo-700 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                   <Icon size={14} />{t.label}
                   {t.id === "reports" && totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
                 </button>
