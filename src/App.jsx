@@ -183,13 +183,13 @@ export default function App() {
             <div className="flex items-center gap-2.5 text-white">
               <div className="bg-white/15 rounded-xl p-2"><CalendarDays className="w-6 h-6" /></div>
               <div>
-                <h1 className="text-lg sm:text-xl font-semibold leading-tight">Team Leave Planner</h1>
+                <h1 className="text-xl sm:text-2xl font-semibold leading-tight tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-xs text-indigo-100">Plan, request and manage team time off</p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium transition ${view === "calendar" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`}><CalendarDays size={16} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium transition ${view === "manager" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition ${view === "calendar" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}><CalendarDays size={16} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition ${view === "manager" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                 <Users size={16} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
