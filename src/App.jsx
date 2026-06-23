@@ -178,7 +178,7 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
       {loadError && <div className="mb-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
-        <div className="bg-indigo-900 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
+        <div className="bg-gradient-to-r from-indigo-900 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2.5 text-white">
               <div className="bg-white/15 rounded-xl p-2"><CalendarDays className="w-6 h-6" /></div>
@@ -212,7 +212,7 @@ export default function App() {
           const defaultStart = `${bm.year}-${pad(bm.month + 1)}-01`;
           setRequestDefaultDate(defaultStart);
           setShowRequestModal(true);
-        }} className="fixed bottom-5 right-5 bg-indigo-800 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm transition flex items-center gap-2">
+        }} className="fixed bottom-5 right-5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm transition flex items-center gap-2">
           <Plus size={18} /> Request Leave
         </button>
       )}
@@ -333,12 +333,12 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       <div className="mt-4 mb-20 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <AlertTriangle size={15} className={warnCount > 0 ? "text-amber-500" : "text-slate-300"} />
+            <AlertTriangle size={15} className={warnCount > 0 ? "text-indigo-500" : "text-slate-300"} />
             <span className="text-sm font-semibold text-slate-700">H2 AL Summary</span>
             <span className="text-xs text-slate-400">Jul – Dec {currentYear}</span>
           </div>
           {warnCount > 0 && (
-            <span className="text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5">
+            <span className="text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full px-2 py-0.5">
               {warnCount} staff with &gt;3 days unplanned
             </span>
           )}
@@ -346,9 +346,9 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="divide-y divide-slate-50">
           {h2Members.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No team members yet.</div>}
           {h2Members.map(m => (
-            <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-amber-50/60" : ""}`}>
+            <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-indigo-50/50" : ""}`}>
               {/* Warning indicator */}
-              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#F59E0B" : m.alLeft === 0 ? "#10B981" : "#CBD5E1" }}></div>
+              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#6366F1" : m.alLeft === 0 ? "#818CF8" : "#CBD5E1" }}></div>
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
@@ -356,8 +356,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               </div>
               {/* AL remaining pill */}
               <div className={`text-xs font-semibold px-2 py-1 rounded-lg shrink-0 ${
-                m.warn ? "bg-amber-100 text-amber-700 border border-amber-200" :
-                m.alLeft === 0 ? "bg-indigo-100 text-indigo-700 border border-indigo-200" :
+                m.warn ? "bg-indigo-100 text-indigo-700 border border-indigo-200" :
+                m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                 "bg-slate-100 text-slate-600 border border-slate-200"
               }`}>
                 {m.alLeft} AL left
@@ -366,7 +366,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               <div className="w-20 shrink-0 hidden sm:block">
                 <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all ${m.h2Used >= m.h2Target ? "bg-indigo-500" : m.warn ? "bg-amber-400" : "bg-blue-400"}`}
+                    className={`h-full rounded-full transition-all ${m.h2Used >= m.h2Target ? "bg-indigo-500" : m.warn ? "bg-indigo-300" : "bg-indigo-400"}`}
                     style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%` }}
                   />
                 </div>
@@ -580,7 +580,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
         </div>
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-indigo-800 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold">
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold">
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-6">No leave planned for this day.</div> : (
@@ -761,7 +761,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-indigo-50 border border-indigo-200 rounded-lg p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-indigo-600 mt-0.5 shrink-0" /><div>{aDates.join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-lg py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
-              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold">Confirm & Submit</button>
+              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-gradient-to-r from-indigo-800 to-slate-700 text-white rounded-lg py-2 text-sm font-semibold">Confirm & Submit</button>
             </div>
           </div>
         </div>
@@ -839,7 +839,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0} className="w-full bg-indigo-800 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={handleSubmit} disabled={members.length === 0} className="w-full bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
