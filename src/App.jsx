@@ -806,9 +806,10 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
-            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); if (v > end) setEnd(v); }} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} /></div>
           </div>
+          {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
             <div className="flex-1"><label className="text-xs font-medium text-slate-500">Default leave type</label>
               <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{LEAVE_KEYS.map(k => <option key={k} value={k}>{k}</option>)}</select></div>
@@ -839,7 +840,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0} className="w-full bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={handleSubmit} disabled={members.length === 0 || start > end} className="w-full bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
