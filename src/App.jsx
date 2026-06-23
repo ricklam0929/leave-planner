@@ -834,7 +834,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked. Amber = slot full (needs approval). 5+ days in a week = 2 must be OFF.</p>
+              <p className="text-xs text-slate-400 mt-1">Grey = locked. Indigo = slot full (needs approval). 5+ days in a week = 2 must be OFF.</p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
