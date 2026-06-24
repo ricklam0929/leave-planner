@@ -166,10 +166,12 @@ export default function App() {
   }
 
   if (!loaded) return (
-    <div className="min-h-screen flex items-center justify-center p-8" style={{ fontFamily: "'Montserrat', sans-serif" }}>
-      <div className="text-center text-slate-400">
-        <CalendarDays className="w-8 h-8 mx-auto mb-2 animate-pulse" />
-        <div className="text-sm">Loading leave planner…</div>
+    <div className="min-h-screen flex items-center justify-center p-8 bg-slate-50" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+      <div className="text-center">
+        <div className="bg-indigo-50 rounded-2xl p-4 inline-block mb-3">
+          <CalendarDays className="w-8 h-8 text-indigo-400 animate-pulse" />
+        </div>
+        <div className="text-sm text-slate-400 font-medium">Loading leave planner…</div>
       </div>
     </div>
   );
@@ -178,18 +180,18 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-5" style={{ fontFamily: "'Montserrat', sans-serif" }}>
       {loadError && <div className="mb-3 text-sm text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
-        <div className="bg-gradient-to-r from-indigo-900 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
+        <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2.5 text-white">
               <div className="bg-white/15 rounded-xl p-2"><CalendarDays className="w-6 h-6" /></div>
               <div>
                 <h1 className="text-xl sm:text-2xl font-semibold leading-tight tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
-                <p className="text-xs text-indigo-100">Plan, request and manage team time off</p>
+                <p className="text-xs text-indigo-200/80">Plan, request and manage team time off</p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition ${view === "calendar" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}><CalendarDays size={16} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition ${view === "manager" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}><CalendarDays size={16} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-indigo-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                 <Users size={16} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
@@ -207,12 +209,11 @@ export default function App() {
       {/* FAB hidden when any modal is open */}
       {view === "calendar" && !anyModalOpen && (
         <button onClick={() => {
-          // Default start date = 1st of the first visible month
           const bm = baseMonth;
           const defaultStart = `${bm.year}-${pad(bm.month + 1)}-01`;
           setRequestDefaultDate(defaultStart);
           setShowRequestModal(true);
-        }} className="fixed bottom-5 right-5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 text-white rounded-full shadow-lg px-5 py-3 font-semibold text-sm tracking-wide transition flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+        }} className="fixed bottom-5 right-5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 active:scale-95 text-white rounded-full shadow-lg hover:shadow-xl px-5 py-3 font-semibold text-sm tracking-wide transition-all flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
           <Plus size={18} /> Request Leave
         </button>
       )}
@@ -275,8 +276,9 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       {/* Nav + legend bar */}
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
         <div className="flex items-center gap-2">
-          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition"><ChevronLeft size={16} /> Prev</button>
-          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition">Next <ChevronRight size={16} /></button>
+          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
+          <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-sm font-medium text-indigo-700 transition active:scale-95">Today</button>
+          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95">Next <ChevronRight size={16} /></button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
@@ -311,10 +313,10 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
       </div>
 
-      {/* Leave type legend — dots only on mobile, full on desktop */}
+      {/* Leave type legend */}
       <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
         <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full">
-          <div className="text-xs font-semibold text-slate-500 mb-1 w-full">Leave type legend</div>
+          <div className="text-xs font-semibold text-slate-500 mb-1 w-full tracking-wide uppercase">Leave types</div>
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
               <span className={`w-2.5 h-2.5 rounded-full ${LEAVE_TYPES[k].color}`}></span>
@@ -344,7 +346,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           )}
         </div>
         <div className="divide-y divide-slate-50">
-          {h2Members.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No team members yet.</div>}
+          {h2Members.length === 0 && <div className="text-sm text-slate-400 text-center py-8"><Users size={20} className="mx-auto mb-2 text-slate-300" />No team members yet. Add them in the Manager page.</div>}
           {h2Members.map(m => (
             <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-indigo-50/50" : ""}`}>
               {/* Warning indicator */}
@@ -424,7 +426,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
-              className={`text-left border-b border-r border-slate-100 p-1.5 min-h-[90px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-95 transition ${cellBg} ${isToday ? "ring-1 ring-inset ring-indigo-300" : ""}`}
+              className={`text-left border-b border-r border-slate-100 p-1.5 min-h-[90px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg} ${isToday ? "ring-2 ring-inset ring-indigo-400/60" : ""}`}
               style={{ ...cellStyle, ...leftBorderStyle }}>
               <div className="flex items-center justify-between">
                 <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
@@ -490,11 +492,11 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
   function handleChange() { if (current !== member.passcode) { setError("Current passcode incorrect."); return; } if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("Do not match."); return; } save(pass1); onVerified(); }
   const inp = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-200";
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60]" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Key size={16} className="text-indigo-600" />{member.name}'s Passcode</div>
-          <button onClick={onClose}><X size={18} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
           {mode === "verify" && <>
@@ -535,11 +537,11 @@ function EditRequestModal({ request, onSave, onClose }) {
   const [type, setType] = useState(request.type);
   const [reason, setReason] = useState(request.reason || "");
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60]" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-indigo-600" />Edit — {request.date}</div>
-          <button onClick={onClose}><X size={18} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
           <div><label className="text-xs font-medium text-slate-500">Leave type</label>
@@ -568,9 +570,9 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
   function handleSaveEdit(updated) { updateRequests(allRequests.map(r => r.id === updated.id ? updated : r)); setEditingRequest(null); }
   function toggleDeletionFlag(r) { updateRequests(allRequests.map(x => x.id === r.id ? { ...x, deletionRequested: !x.deletionRequested } : x)); }
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
           <div>
             <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-indigo-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}{managerAuthed && <span className="text-[10px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-full px-2 py-0.5">Manager</span>}</div>
             <div className="text-xs text-slate-400 mt-0.5">{approvedCount}/{settings.maxSlotsPerDay} slots used</div>
@@ -580,10 +582,10 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
         </div>
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 text-white rounded-xl py-2.5 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 active:scale-[0.98] disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:active:scale-100 text-white rounded-xl py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
               <Plus size={16} /> Request Leave for this day
             </button>
-            {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-6">No leave planned for this day.</div> : (
+            {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
               <div className="space-y-2">
                 {dayRequests.map(r => {
                   const member = members.find(m => m.id === r.memberId);
@@ -639,7 +641,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
               <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, currentYear), 0)} left ({phUsed(selectedMember.id, currentYear)} used of {selectedMember.phBalance || 0})</span></div>
             </div>
             <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests this year</div>
-            <div className="space-y-1 max-h-64 overflow-y-auto">
+            <div className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
               {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(currentYear))).sort((a, b) => a.date.localeCompare(b.date)).map(r => (
                 <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1 gap-2">
                   <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
@@ -747,11 +749,11 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
     const pDates = pendingEntries.filter(e => e.status === "pending").map(e => e.date);
     const aDates = pendingEntries.filter(e => e.status === "approved").map(e => e.date);
     return (
-      <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50" onClick={onClose}>
-        <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
+        <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
             <div className="font-semibold text-slate-800 flex items-center gap-2"><Clock size={16} className="text-indigo-500" />Manager Approval Needed</div>
-            <button onClick={onClose}><X size={20} className="text-slate-400" /></button>
+            <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
             <div className="text-sm text-slate-600 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
@@ -771,11 +773,11 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
 
   const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 bg-white appearance-none";
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden" onClick={e => e.stopPropagation()}>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-indigo-600" />New Leave Request</div>
-          <button onClick={onClose}><X size={20} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
           {members.length === 0 && <div className="text-sm text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg p-2">No team members yet. Add them in the Manager page first.</div>}
@@ -818,7 +820,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           {range.length > 0 && (
             <div>
               <label className="text-xs font-medium text-slate-500">Per-day leave type</label>
-              <div className="mt-1 border border-slate-200 rounded-lg max-h-48 overflow-y-auto divide-y divide-slate-100">
+              <div className="mt-1 border border-slate-200 rounded-lg max-h-48 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
                 {range.map(d => {
                   const date = parseDateStr(d);
                   const dLocked = isDateLocked(d, lockedSet);
@@ -862,12 +864,22 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
   const totalAlerts = pendingDeletions + pendingApprovals;
 
   if (!authed) return (
-    <div className="max-w-sm mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mt-10">
-      <div className="flex items-center gap-2 mb-3"><div className="bg-indigo-50 rounded-lg p-2"><Lock size={18} className="text-indigo-700" /></div><div className="font-semibold text-slate-800">Manager Login</div></div>
-      <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-indigo-200" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
-      {pwError && <div className="text-sm text-red-600 mb-2">{pwError}</div>}
-      <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Log in</button>
-      <div className="text-xs text-slate-400 mt-3">Contact your store manager if you need access.</div>
+    <div className="max-w-sm mx-auto mt-10">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-800 p-4 flex items-center gap-3">
+          <div className="bg-white/15 rounded-xl p-2"><Lock size={18} className="text-white" /></div>
+          <div>
+            <div className="font-semibold text-white tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Manager Login</div>
+            <div className="text-xs text-indigo-200/80">Access team management tools</div>
+          </div>
+        </div>
+        <div className="p-5">
+          <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
+          {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{pwError}</div>}
+          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-indigo-700 hover:bg-indigo-800 active:scale-[0.98] text-white rounded-lg py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Log in</button>
+          <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
+        </div>
+      </div>
     </div>
   );
 
@@ -876,7 +888,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
         {/* Tab row with fade-right scroll hint */}
         <div className="relative flex-1 min-w-0">
-          <div className="flex gap-2 overflow-x-auto pb-1 pr-8">
+          <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1 pr-8">
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
@@ -998,7 +1010,7 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
         </div>
         <div className={`text-sm mb-3 rounded-lg border px-3 py-2 ${dc} ${db}`}>Report for {opts[1].label}: {ds}.</div>
         <div className="flex justify-end mb-2"><button onClick={exportXL} className="text-sm bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg px-3 py-1.5 font-medium flex items-center gap-1.5 min-h-[36px]"><Download size={14} />Export {rm.label} to Excel</button></div>
-        <div className="max-h-72 overflow-y-auto border border-slate-100 rounded-xl">
+        <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-xl">
           {mr.length === 0 ? <div className="text-sm text-slate-400 text-center py-3">No requests yet for {rm.label}.</div> : (
             <div className="space-y-1 p-2">
               {mr.map(r => {
@@ -1123,7 +1135,7 @@ function LabelsPanel({ labels, updateLabels, members, updateMembers }) {
         </div>
         <button onClick={addLabel} className="bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
       </div>
-      <div className="space-y-1 max-h-72 overflow-y-auto">
+      <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
         {[...labels].sort((a, b) => a.date.localeCompare(b.date)).map(l => (
           <div key={l.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
             <span className="text-slate-600 whitespace-nowrap">{l.date}</span>
@@ -1163,7 +1175,7 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
         <button onClick={addRange} className="bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Lock size={14} />Lock</button>
       </div>
       {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2 mb-3">{error}</div>}
-      <div className="space-y-1 max-h-72 overflow-y-auto">
+      <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
         {[...lockedRanges].sort((a, b) => a.start.localeCompare(b.start)).map(r => {
           const count = dateRangeArr(r.start, r.end).length;
           return (
@@ -1225,7 +1237,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
           <ClipboardList size={16} className="text-indigo-600" />{member ? member.name : "Unknown"} — Leave History {currentYear}
         </div>
         <div className="text-xs text-slate-400 mb-3">{memberReqs.length} record{memberReqs.length !== 1 ? "s" : ""}</div>
-        <div className="space-y-1 max-h-[440px] overflow-y-auto">
+        <div className="space-y-1 max-h-[440px] overflow-y-auto custom-scrollbar">
           {memberReqs.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No leave records for this year.</div>}
           {memberReqs.map(r => (
             <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-lg px-3 py-2 hover:border-slate-200 transition">
@@ -1249,7 +1261,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
     <div>
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-indigo-600" />Leave History by Staff ({currentYear})</div>
       <div className="text-xs text-slate-400 mb-3">Select a staff member to view and edit their records.</div>
-      <div className="space-y-1.5 max-h-[480px] overflow-y-auto">
+      <div className="space-y-1.5 max-h-[480px] overflow-y-auto custom-scrollbar">
         {members.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No team members yet.</div>}
         {members.map(m => {
           const mReqs = yearRequests.filter(r => r.memberId === m.id);
