@@ -8,16 +8,15 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 const LEAVE_TYPES = {
-  A:   { label: "A",   color: "bg-slate-500" },
-  B:   { label: "B",   color: "bg-slate-500" },
-  C:   { label: "C",   color: "bg-slate-500" },
-  OFF: { label: "OFF", color: "bg-slate-500" },
-  AL:  { label: "AL",  color: "bg-blue-500" },
-  PH:  { label: "PH",  color: "bg-violet-500" },
-  BL:  { label: "BL",  color: "bg-green-500" },
-  CCL: { label: "CCL", color: "bg-teal-500" },
-  RO:  { label: "RO",  color: "bg-amber-500" },
-  UPL: { label: "UPL", color: "bg-orange-500" },
+  A:   { label: "A",   full: "Shift A",           color: "bg-slate-500" },
+  B:   { label: "B",   full: "Shift B",           color: "bg-slate-500" },
+  C:   { label: "C",   full: "Shift C",           color: "bg-slate-500" },
+  OFF: { label: "OFF", full: "Day Off",            color: "bg-slate-500" },
+  AL:  { label: "AL",  full: "Annual Leave",       color: "bg-blue-500" },
+  PH:  { label: "PH",  full: "Public Holiday",     color: "bg-violet-500" },
+  BL:  { label: "BL",  full: "Birthday Leave",     color: "bg-green-500" },
+  CCL: { label: "CCL", full: "Child Care Leave",   color: "bg-teal-500" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   color: "bg-amber-500" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;
@@ -40,7 +39,7 @@ function firstOfNextMonthStr() {
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
 function getLabelBg(text) { return isPHLabel(text) ? "rgba(99,102,241,0.08)" : "rgba(79,115,150,0.08)"; }
-function getLabelBorder(text) { return isPHLabel(text) ? "#6366F1" : "#FE6F61"; }
+
 
 function getMonthGrid(year, month) {
   const firstDay = new Date(year, month, 1);
@@ -113,6 +112,9 @@ export default function App() {
   const [managerAuthed, setManagerAuthed] = useState(false);
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  function showToast(msg) { if (toastTimer.current) clearTimeout(toastTimer.current); setToast(msg); toastTimer.current = setTimeout(() => setToast(null), 3000); }
 
   useEffect(() => {
     (async () => {
@@ -142,6 +144,9 @@ export default function App() {
   function phUsed(memberId, year = currentYear) {
     return requests.filter(r => r.memberId === memberId && r.type === "PH" && r.date.startsWith(String(year)) && isApproved(r)).length;
   }
+  function cclUsed(memberId, year = currentYear) {
+    return requests.filter(r => r.memberId === memberId && r.type === "CCL" && r.date.startsWith(String(year)) && isApproved(r)).length;
+  }
 
   const months = [];
   for (let i = 0; i < NUM_MONTHS; i++) {
@@ -156,9 +161,8 @@ export default function App() {
     setBaseMonth({ year: y, month: m });
   }
 
-  const pendingDeletions = requests.filter(r => r.deletionRequested).length;
   const pendingApprovals = requests.filter(r => r.status === "pending").length;
-  const totalAlerts = pendingDeletions + pendingApprovals;
+  const totalAlerts = pendingApprovals;
   const anyModalOpen = selectedDay || showRequestModal;
 
   function openRequestForDate(dateStr) {
@@ -200,11 +204,11 @@ export default function App() {
         </div>
 
         {view === "calendar" && <CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} />}
-        {view === "manager" && <ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} pendingDeletions={pendingDeletions} pendingApprovals={pendingApprovals} />}
+        {view === "manager" && <ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} />}
       </div>
 
-      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} managerAuthed={managerAuthed} />}
-      {showRequestModal && <RequestModal members={members} requests={requests} settings={settings} lockedSet={lockedSet} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); }} defaultDate={requestDefaultDate} />}
+      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} managerAuthed={managerAuthed} showToast={showToast} />}
+      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} settings={settings} lockedSet={lockedSet} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
 
       {/* FAB hidden when any modal is open */}
       {view === "calendar" && !anyModalOpen && (
@@ -217,6 +221,8 @@ export default function App() {
           <Plus size={18} /> Request Leave
         </button>
       )}
+
+      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg z-[70] animate-[fadeIn_200ms_ease-out]">{toast}</div>}
     </div>
   );
 }
@@ -282,8 +288,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded inline-block border-l-2" style={{ backgroundColor: "rgba(99,102,241,0.15)", borderLeftColor: "#6366F1" }}></span> public holiday</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded inline-block border-l-2" style={{ backgroundColor: "rgba(79,115,150,0.15)", borderLeftColor: "#4F7396" }}></span> event</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: "#6366F1" }}></span> public holiday</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: "#4F7396" }}></span> event</span>
           <span className="flex items-center gap-1"><Clock size={12} className="text-indigo-400" /> pending approval</span>
         </div>
       </div>
@@ -320,7 +326,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
               <span className={`w-2.5 h-2.5 rounded-full ${LEAVE_TYPES[k].color}`}></span>
-              <span className="text-slate-600 font-medium" title={LEAVE_TYPES[k].full}>{k}</span>
+              <span className="text-slate-600 font-medium">{k} <span className="text-slate-400 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
           ))}
         </div>
@@ -412,13 +418,11 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
 
           let cellBg = "bg-white";
           let cellStyle = {};
-          let leftBorderStyle = {};
           if (!inMonth) { cellBg = "bg-slate-50"; }
           else if (cellLocked) { cellBg = "bg-slate-100"; }
           else if (hasAnyLabel) {
             const primary = dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0];
             cellStyle = { backgroundColor: getLabelBg(primary.text) };
-            leftBorderStyle = { borderLeftWidth: "3px", borderLeftColor: getLabelBorder(primary.text), borderLeftStyle: "solid" };
           }
 
           // Slot counter — muted text only, no coloured pill
@@ -427,7 +431,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
               className={`text-left border-b border-r border-slate-100 p-1.5 min-h-[90px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg} ${isToday ? "ring-2 ring-inset ring-indigo-400/60" : ""}`}
-              style={{ ...cellStyle, ...leftBorderStyle }}>
+              style={cellStyle}>
               <div className="flex items-center justify-between">
                 <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
                   {date.getDate()}
@@ -545,7 +549,7 @@ function EditRequestModal({ request, onSave, onClose }) {
         </div>
         <div className="p-4 space-y-3">
           <div><label className="text-xs font-medium text-slate-500">Leave type</label>
-            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k}</option>)}</select></div>
+            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-200" /></div>
           <button onClick={() => onSave({ ...request, type, reason: reason.trim() })} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold">Save changes</button>
@@ -556,7 +560,7 @@ function EditRequestModal({ request, onSave, onClose }) {
 }
 
 // ===================== Day Modal =====================
-function DayModal({ dateStr, requests, members, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, allRequests, currentYear, onRequestLeave, managerAuthed }) {
+function DayModal({ dateStr, requests, members, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, currentYear, onRequestLeave, managerAuthed, showToast }) {
   const dayRequests = requests.filter(r => r.date === dateStr);
   const approvedCount = dayRequests.filter(isApproved).length;
   const date = parseDateStr(dateStr);
@@ -566,9 +570,10 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
   const manuallyLocked = !isMonthLocked(date.getFullYear(), date.getMonth()) && lockedSet.has(dateStr);
   const lockReason = manuallyLocked ? (lockedRanges.find(r => parseDateStr(r.end) >= date && parseDateStr(r.start) <= date)?.label) : null;
   const [passcodeFor, setPasscodeFor] = useState(null);
+  const [passcodeForDelete, setPasscodeForDelete] = useState(null);
   const [editingRequest, setEditingRequest] = useState(null);
   function handleSaveEdit(updated) { updateRequests(allRequests.map(r => r.id === updated.id ? updated : r)); setEditingRequest(null); }
-  function toggleDeletionFlag(r) { updateRequests(allRequests.map(x => x.id === r.id ? { ...x, deletionRequested: !x.deletionRequested } : x)); }
+  function handleDeleteAfterPasscode(r) { updateRequests(allRequests.filter(x => x.id !== r.id)); setPasscodeForDelete(null); if (showToast) showToast("Leave request deleted"); }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
@@ -614,14 +619,10 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                               </>
                             )
                             : (
-                              // Staff: passcode-gated edit, flag for deletion
+                              // Staff: passcode-gated edit + delete
                               <>
                                 <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
-                                {r.deletionRequested ? (
-                                  <ConfirmButton label="Deletion pending — cancel?" confirmLabel="Yes, cancel" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-indigo-200 text-indigo-600 bg-indigo-50" onConfirm={() => toggleDeletionFlag(r)} />
-                                ) : (
-                                  <ConfirmButton label="Ask manager to remove" confirmLabel="Yes, flag for manager" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => toggleDeletionFlag(r)} />
-                                )}
+                                <button onClick={() => setPasscodeForDelete(r)} className="text-xs px-3 py-1.5 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 flex items-center gap-1 min-h-[36px]"><Trash2 size={12} />Delete</button>
                               </>
                             )
                         }
@@ -639,6 +640,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
             <div className="text-sm text-slate-500 mb-2 bg-slate-50 rounded-lg p-2.5 space-y-1">
               <div className="flex justify-between"><span>AL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.alBalance || 0) - alUsed(selectedMember.id, currentYear), 0)} left ({alUsed(selectedMember.id, currentYear)} used of {selectedMember.alBalance || 0})</span></div>
               <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, currentYear), 0)} left ({phUsed(selectedMember.id, currentYear)} used of {selectedMember.phBalance || 0})</span></div>
+              {(selectedMember.cclBalance || 0) > 0 && <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, currentYear), 0)} left ({cclUsed(selectedMember.id, currentYear)} used of {selectedMember.cclBalance || 0})</span></div>}
             </div>
             <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests this year</div>
             <div className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
@@ -647,7 +649,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                   <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
                   {r.status === "pending" && <Clock size={12} className="text-indigo-400" />}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-                  {r.deletionRequested && <Trash2 size={12} className="text-indigo-400" />}
+
                   <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
                 </div>
               ))}
@@ -657,13 +659,14 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
         )}
       </div>
       {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
+      {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => handleDeleteAfterPasscode(passcodeForDelete)} />}
       {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} />}
     </div>
   );
 }
 
 // ===================== Request Modal =====================
-function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmit, defaultDate }) {
+function RequestModal({ members, updateMembers, requests, settings, lockedSet, onClose, onSubmit, defaultDate }) {
   const initialDate = defaultDate || firstOfNextMonthStr();
   const [memberId, setMemberId] = useState("");
   const [start, setStart] = useState(initialDate);
@@ -674,6 +677,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
   const [error, setError] = useState("");
   const [step, setStep] = useState(1);
   const [pendingEntries, setPendingEntries] = useState(null);
+  const [passcodeVerified, setPasscodeVerified] = useState(false);
 
   const thisYear = new Date().getFullYear();
   const selectedMember = members.find(m => m.id === memberId);
@@ -681,6 +685,8 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
   const alRemaining = (selectedMember?.alBalance || 0) - alUsedCount;
   const phUsedCount = selectedMember ? requests.filter(r => r.memberId === memberId && r.type === "PH" && r.date.startsWith(String(thisYear)) && isApproved(r)).length : 0;
   const phRemaining = (selectedMember?.phBalance || 0) - phUsedCount;
+  const cclUsedCount = selectedMember ? requests.filter(r => r.memberId === memberId && r.type === "CCL" && r.date.startsWith(String(thisYear)) && isApproved(r)).length : 0;
+  const cclRemaining = (selectedMember?.cclBalance || 0) - cclUsedCount;
 
   const range = parseDateStr(end) >= parseDateStr(start) ? dateRangeArr(start, end) : [];
   function getType(d) { return dayTypes[d] || bulkType; }
@@ -689,9 +695,10 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
 
   const alDaysInRange = range.filter(d => getType(d) === "AL").length;
   const phDaysInRange = range.filter(d => getType(d) === "PH").length;
+  const cclDaysInRange = range.filter(d => getType(d) === "CCL").length;
 
   function buildFinal(entries) {
-    return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, deletionRequested: false, status: e.status }));
+    return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, createdAt: new Date().toISOString() }));
   }
 
   function handleSubmit() {
@@ -709,6 +716,8 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
     if (alReq > alRemaining) { setError(`Insufficient AL balance: ${alRemaining} day${alRemaining !== 1 ? "s" : ""} remaining, ${alReq} requested.`); return; }
     const phReq = entries.filter(e => e.type === "PH").length;
     if (phReq > phRemaining) { setError(`Insufficient PH balance: ${phRemaining} day${phRemaining !== 1 ? "s" : ""} remaining, ${phReq} requested.`); return; }
+    const cclReq = entries.filter(e => e.type === "CCL").length;
+    if (cclReq > 0 && cclReq > cclRemaining) { setError(`Insufficient CCL balance: ${cclRemaining} day${cclRemaining !== 1 ? "s" : ""} remaining, ${cclReq} requested.`); return; }
 
     // Monthly PH cap: max 2 PH days per member per calendar month
     const phByMonth = {};
@@ -783,13 +792,17 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           {members.length === 0 && <div className="text-sm text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg p-2">No team members yet. Add them in the Manager page first.</div>}
           <div>
             <label className="text-xs font-medium text-slate-500">Team member</label>
-            <select value={memberId} onChange={e => setMemberId(e.target.value)} className={cls}>
+            <select value={memberId} onChange={e => { setMemberId(e.target.value); setPasscodeVerified(false); }} className={cls}>
               <option value="">Select</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.name}{m.isKeyholder ? " (Keyholder)" : ""}</option>)}
             </select>
           </div>
 
-          {memberId && selectedMember && (
+          {memberId && selectedMember && !passcodeVerified && (
+            <PasscodeModal member={selectedMember} members={members} updateMembers={updateMembers} onClose={() => { setMemberId(""); }} onVerified={() => setPasscodeVerified(true)} />
+          )}
+
+          {memberId && selectedMember && passcodeVerified && (
             <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
@@ -804,6 +817,14 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
+              {(selectedMember?.cclBalance || 0) > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-teal-500 inline-block"></span>Child Care Leave (CCL)</span>
+                  <span className={`text-xs font-semibold ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-indigo-600" : "text-indigo-700"}`}>
+                    {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining ? " ⚠ insufficient" : ""}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -814,7 +835,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
             <div className="flex-1"><label className="text-xs font-medium text-slate-500">Default leave type</label>
-              <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{LEAVE_KEYS.map(k => <option key={k} value={k}>{k}</option>)}</select></div>
+              <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
             <button onClick={applyBulk} className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Apply to all</button>
           </div>
           {range.length > 0 && (
@@ -830,7 +851,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 ${dLocked ? "bg-slate-100" : willPend ? "bg-indigo-50/50" : ""}`}>
                       <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-indigo-400" />}</span>
                       <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200">
-                        {LEAVE_KEYS.map(k => <option key={k} value={k}>{k}</option>)}
+                        {LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                       </select>
                     </div>
                   );
@@ -842,7 +863,7 @@ function RequestModal({ members, requests, settings, lockedSet, onClose, onSubmi
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0 || start > end} className="w-full bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified)} className="w-full bg-gradient-to-r from-indigo-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
@@ -859,9 +880,9 @@ const MANAGER_TABS = [
   { id: "log", label: "All Requests", icon: ClipboardList },
 ];
 
-function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, alUsed, phUsed, currentYear, pendingDeletions, pendingApprovals }) {
+function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, alUsed, phUsed, cclUsed, currentYear, pendingApprovals, showToast }) {
   const [tab, setTab] = useState("reports");
-  const totalAlerts = pendingDeletions + pendingApprovals;
+  const totalAlerts = pendingApprovals;
 
   if (!authed) return (
     <div className="max-w-sm mx-auto mt-10">
@@ -905,8 +926,8 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 min-h-[300px]">
-        {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} />}
-        {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} currentYear={currentYear} labels={labels} />}
+        {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
+        {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
         {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
         {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
         {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
@@ -917,7 +938,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 }
 
 // ---------- Reports & Alerts ----------
-function ReportsPanel({ members, requests, updateRequests, settings }) {
+function ReportsPanel({ members, requests, updateRequests, settings, showToast }) {
   const today = new Date();
   const opts = [0, 1, 2].map(offset => { let m = today.getMonth() + offset, y = today.getFullYear(); while (m > 11) { m -= 12; y += 1; } return { year: y, month: m, label: `${MONTH_NAMES[m]} ${y}` }; });
   const [ri, setRi] = useState(1);
@@ -927,17 +948,12 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
   if (due > 0) { ds = `Due in ${due} day${due !== 1 ? "s" : ""} (by the ${REPORT_DAY}th)`; dc = "text-slate-600"; db = "bg-slate-50 border-slate-100"; }
   else if (due === 0) { ds = `Due today (the ${REPORT_DAY}th)`; dc = "text-indigo-700"; db = "bg-indigo-50 border-indigo-100"; }
   else { ds = `Overdue by ${-due} day${-due !== 1 ? "s" : ""}`; dc = "text-indigo-800"; db = "bg-indigo-50 border-indigo-200"; }
-  const pdel = requests.filter(r => r.deletionRequested);
   const pappr = requests.filter(r => r.status === "pending");
   const [selAppr, setSelAppr] = useState(new Set());
-  const [selDel, setSelDel] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
-  function approveSelected() { updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); }
-  function rejectSelected() { updateRequests(requests.filter(r => !selAppr.has(r.id))); setSelAppr(new Set()); }
-  function approveAll() { updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); }
-  function deleteSelected() { updateRequests(requests.filter(r => !selDel.has(r.id))); setSelDel(new Set()); }
-  function keepSelected() { updateRequests(requests.map(r => selDel.has(r.id) ? { ...r, deletionRequested: false } : r)); setSelDel(new Set()); }
-  function deleteAll() { updateRequests(requests.filter(r => !r.deletionRequested)); setSelDel(new Set()); }
+  function approveSelected() { const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
+  function rejectSelected() { const n = selAppr.size; updateRequests(requests.filter(r => !selAppr.has(r.id))); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`); }
+  function approveAll() { const n = pappr.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
@@ -978,31 +994,6 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
           </div>
         </div>
       )}
-      {pdel.length > 0 && (
-        <div className="border border-indigo-200 bg-indigo-50 rounded-xl p-3">
-          <div className="font-semibold text-indigo-700 mb-2 flex items-center gap-1.5"><AlertTriangle size={16} />Pending Deletion Requests ({pdel.length})</div>
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <ConfirmButton label={`Delete Selected (${selDel.size})`} confirmLabel="Yes, delete selected" disabled={selDel.size === 0} className="text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 min-h-[36px]" onConfirm={deleteSelected} />
-            <button onClick={keepSelected} disabled={selDel.size === 0} className={`text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50 ${selDel.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}>Keep Selected ({selDel.size})</button>
-            <ConfirmButton label="Delete All" confirmLabel="Yes, delete all" className="text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 min-h-[36px]" onConfirm={deleteAll} />
-          </div>
-          <div className="space-y-2">
-            {pdel.map(r => {
-              const m = members.find(mm => mm.id === r.memberId); return (
-                <div key={r.id} className="flex items-center gap-2 border border-indigo-100 bg-white rounded-lg p-2 text-sm">
-                  <input type="checkbox" checked={selDel.has(r.id)} onChange={() => toggle(setSelDel, r.id)} className="accent-indigo-700" />
-                  <div className="flex-1">
-                    <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {r.date} <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ml-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span></div>
-                    {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
-                  </div>
-                  <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 min-h-[36px]" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
-                  <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, deletionRequested: false } : x))} className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50">Keep</button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="font-semibold text-slate-800 flex items-center gap-1.5"><FileSpreadsheet size={16} className="text-indigo-600" />Monthly Report</div>
@@ -1033,18 +1024,20 @@ function ReportsPanel({ members, requests, updateRequests, settings }) {
 }
 
 // ---------- Team Members ----------
-function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, phUsed, currentYear, labels }) {
+function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, phUsed, cclUsed, currentYear, labels, showToast }) {
   const [newName, setNewName] = useState("");
   const [newAl, setNewAl] = useState(14);
   function addMember() {
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
-    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, isKeyholder: false, passcode: null };
+    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, cclBalance: 0, isKeyholder: false, passcode: null };
     updateMembers([...members, m]); setNewName(""); setNewAl(14);
+    if (showToast) showToast(`${newName.trim()} added`);
   }
   function updateAlBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alBalance: Number(v) || 0 } : m)); }
   function updatePhBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
+  function updateCclBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
   function removeMember(id) { updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); }
@@ -1054,8 +1047,8 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Users size={16} className="text-indigo-600" />Team Members ({currentYear})</div>
       <div className="space-y-2">
         {members.map(m => {
-          const au = alUsed(m.id, currentYear); const pu = phUsed(m.id, currentYear);
-          const ar = Math.max((m.alBalance || 0) - au, 0); const pr = Math.max((m.phBalance || 0) - pu, 0);
+          const au = alUsed(m.id, currentYear); const pu = phUsed(m.id, currentYear); const cu = cclUsed(m.id, currentYear);
+          const ar = Math.max((m.alBalance || 0) - au, 0); const pr = Math.max((m.phBalance || 0) - pu, 0); const cr = Math.max((m.cclBalance || 0) - cu, 0);
           return (
             <div key={m.id} className="border border-slate-100 rounded-xl p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
@@ -1079,6 +1072,12 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
                   <span className="text-slate-500 font-medium">PH:</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({pu} used · <span className={pr === 0 ? "text-red-500 font-semibold" : "text-indigo-700 font-semibold"}>{pr} left</span>)</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-teal-500 inline-block"></span>
+                  <span className="text-slate-500 font-medium">CCL:</span>
+                  <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
+                  <span className="text-slate-400">({cu} used · <span className={cr === 0 ? "text-red-500 font-semibold" : "text-indigo-700 font-semibold"}>{cr} left</span>)</span>
                 </div>
               </div>
             </div>
@@ -1244,7 +1243,6 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
               <span className="text-slate-500 whitespace-nowrap w-24 shrink-0">{r.date}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium shrink-0 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-indigo-400 shrink-0" />}
-              {r.deletionRequested && <Trash2 size={12} className="text-indigo-400 shrink-0" />}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
               <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
@@ -1266,7 +1264,6 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
         {members.map(m => {
           const mReqs = yearRequests.filter(r => r.memberId === m.id);
           const pending = mReqs.filter(r => r.status === "pending").length;
-          const flagged = mReqs.filter(r => r.deletionRequested).length;
           return (
             <button key={m.id} onClick={() => setSelectedMemberId(m.id)}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-100 hover:border-indigo-200 hover:bg-indigo-50/30 transition text-left">
@@ -1277,7 +1274,6 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
                 <div className="text-xs text-slate-400 mt-0.5">
                   {mReqs.length} record{mReqs.length !== 1 ? "s" : ""}
                   {pending > 0 && <span className="ml-2 text-indigo-500">{pending} pending</span>}
-                  {flagged > 0 && <span className="ml-2 text-red-400">{flagged} flagged</span>}
                 </div>
               </div>
               <ChevronRight size={16} className="text-slate-300 shrink-0" />
