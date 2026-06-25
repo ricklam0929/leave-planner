@@ -36,6 +36,7 @@ function firstOfNextMonthStr() {
   const d = new Date(); let m = d.getMonth() + 1, y = d.getFullYear();
   if (m > 11) { m = 0; y += 1; } return `${y}-${pad(m + 1)}-01`;
 }
+function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
 function getLabelBg(text) { return isPHLabel(text) ? "rgba(99,102,241,0.08)" : "rgba(79,115,150,0.08)"; }
@@ -250,30 +251,30 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     }
   }
 
-  // AL Summary: H2 = Jul-Dec of current year
+  // Leave balance summary
   const currentYear = new Date().getFullYear();
   const h2Members = members.map(m => {
     const alTotal = m.alBalance || 0;
-    // H1 used = approved AL taken Jan-Jun this year
     const h1Used = requests.filter(r =>
       r.memberId === m.id && r.type === "AL" && isApproved(r) &&
       r.date >= `${currentYear}-01-01` && r.date <= `${currentYear}-06-30`
     ).length;
-    // H2 target = everything remaining after H1 (must clear 100% by Dec 31)
     const h2Target = Math.max(alTotal - h1Used, 0);
-    // H2 used = approved AL taken Jul-Dec this year
     const h2Used = requests.filter(r =>
       r.memberId === m.id && r.type === "AL" && isApproved(r) &&
       r.date >= `${currentYear}-07-01` && r.date <= `${currentYear}-12-31`
     ).length;
-    // Total AL left for the year
     const alLeft = Math.max(alTotal - h1Used - h2Used, 0);
-    // Days still needed to clear H2 target
     const h2Remaining = Math.max(h2Target - h2Used, 0);
-    // Warn if more than 3 days still uncleared and behind H2 target
     const warn = h2Remaining > 3;
-    return { ...m, alTotal, h1Used, h2Target, h2Used, h2Remaining, alLeft, warn };
-  }).sort((a, b) => b.h2Remaining - a.h2Remaining || b.alLeft - a.alLeft); // most days still needed first
+    const phTotal = m.phBalance || 0;
+    const phUsedN = requests.filter(r => r.memberId === m.id && r.type === "PH" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
+    const phLeft = Math.max(phTotal - phUsedN, 0);
+    const cclTotal = m.cclBalance || 0;
+    const cclUsedN = requests.filter(r => r.memberId === m.id && r.type === "CCL" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
+    const cclLeft = Math.max(cclTotal - cclUsedN, 0);
+    return { ...m, alTotal, h1Used, h2Target, h2Used, h2Remaining, alLeft, warn, phTotal, phUsedN, phLeft, cclTotal, cclUsedN, cclLeft };
+  }).sort((a, b) => b.h2Remaining - a.h2Remaining || b.alLeft - a.alLeft);
 
   const warnCount = h2Members.filter(m => m.warn).length;
 
@@ -342,8 +343,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle size={15} className={warnCount > 0 ? "text-indigo-500" : "text-slate-300"} />
-            <span className="text-sm font-semibold text-slate-700">H2 AL Summary</span>
-            <span className="text-xs text-slate-400">Jul – Dec {currentYear}</span>
+            <span className="text-sm font-semibold text-slate-700">Leave Balance Summary</span>
+            <span className="text-xs text-slate-400">{currentYear}</span>
           </div>
           {warnCount > 0 && (
             <span className="text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full px-2 py-0.5">
@@ -362,13 +363,15 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
                 <div className="text-xs text-slate-400">H1 cleared: {m.h1Used} · H2 target: {m.h2Target} · H2 taken: {m.h2Used} · still needed: {m.h2Remaining}</div>
               </div>
-              {/* AL remaining pill */}
-              <div className={`text-xs font-semibold px-2 py-1 rounded-lg shrink-0 ${
-                m.warn ? "bg-indigo-100 text-indigo-700 border border-indigo-200" :
-                m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
-                "bg-slate-100 text-slate-600 border border-slate-200"
-              }`}>
-                {m.alLeft} AL left
+              {/* Balance pills */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className={`text-xs font-semibold px-2 py-1 rounded-lg ${
+                  m.warn ? "bg-indigo-100 text-indigo-700 border border-indigo-200" :
+                  m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
+                  "bg-slate-100 text-slate-600 border border-slate-200"
+                }`}>{m.alLeft} AL</div>
+                <div className={`text-xs font-semibold px-2 py-1 rounded-lg ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "bg-violet-50 text-violet-700 border border-violet-200"}`}>{m.phLeft} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-lg ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "bg-teal-50 text-teal-700 border border-teal-200"}`}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -552,7 +555,7 @@ function EditRequestModal({ request, onSave, onClose }) {
             <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-200" /></div>
-          <button onClick={() => onSave({ ...request, type, reason: reason.trim() })} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold">Save changes</button>
+          <button onClick={() => onSave({ ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() })} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg py-2 text-sm font-semibold">Save changes</button>
         </div>
       </div>
     </div>
@@ -607,6 +610,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                       </button>
                       {pending && <div className="text-xs text-indigo-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
                       {r.reason && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
+                      <div className="text-[10px] text-slate-500 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
                       <div className="flex items-center gap-2 mt-2 flex-wrap">
                         {locked && !managerAuthed
                           ? <span className="text-xs text-slate-400 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span>
@@ -649,8 +653,8 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                   <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
                   {r.status === "pending" && <Clock size={12} className="text-indigo-400" />}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-
                   <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
+                  {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap">{r.updatedAt ? `✎ ${fmtTs(r.updatedAt)}` : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
               {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(currentYear))).length === 0 && <div className="text-sm text-slate-400 text-center py-4">No leave requests on record.</div>}
@@ -1244,6 +1248,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
               <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium shrink-0 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-indigo-400 shrink-0" />}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
+              {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? ` · ✎ ${fmtTs(r.updatedAt)}` : ""}</span>}
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
               <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
             </div>
