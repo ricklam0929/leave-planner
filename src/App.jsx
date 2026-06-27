@@ -15,7 +15,7 @@ const LEAVE_TYPES = {
   AL:  { label: "AL",  full: "Annual Leave",       bg: "#006af2", ink: "#fff" },
   PH:  { label: "PH",  full: "Public Holiday",     bg: "#5fad56", ink: "#fff" },
   BL:  { label: "BL",  full: "Birthday Leave",     bg: "#ffd581", ink: "#00262b" },
-  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#ff99a4", ink: "#00262b" },
+  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#c88abb", ink: "#fff" },
   RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#FE6F61", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
@@ -209,7 +209,7 @@ export default function App() {
       </div>
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} managerAuthed={managerAuthed} showToast={showToast} />}
-      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} settings={settings} lockedSet={lockedSet} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
+      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
 
       {/* FAB hidden when any modal is open */}
       {view === "calendar" && !anyModalOpen && (
@@ -371,7 +371,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}>{m.alLeft} AL</div>
                 <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: "#5fad5620", color: "#2d4f33" } : {}}>{m.phLeft} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: "#ff99a420", color: "#7a1a24" } : {}}>{m.cclLeft} CCL</div>}
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: "#c88abb20", color: "#6b3a5f" } : {}}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -590,7 +590,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
         </div>
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 active:scale-[0.98] disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 active:scale-[0.98] disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
@@ -670,7 +670,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
 }
 
 // ===================== Request Modal =====================
-function RequestModal({ members, updateMembers, requests, settings, lockedSet, onClose, onSubmit, defaultDate }) {
+function RequestModal({ members, updateMembers, requests, settings, lockedSet, managerAuthed, onClose, onSubmit, defaultDate }) {
   const initialDate = defaultDate || firstOfNextMonthStr();
   const [memberId, setMemberId] = useState("");
   const [start, setStart] = useState(initialDate);
@@ -709,8 +709,10 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
     setError("");
     if (!memberId) { setError("Please select a team member."); return; }
     if (range.length === 0) { setError("End date must be on or after start date."); return; }
-    const lockedDates = range.filter(d => isDateLocked(d, lockedSet));
-    if (lockedDates.length) { setError(`Dates locked: ${lockedDates.join(", ")}.`); return; }
+    if (!managerAuthed) {
+      const lockedDates = range.filter(d => isDateLocked(d, lockedSet));
+      if (lockedDates.length) { setError(`Dates locked: ${lockedDates.join(", ")}.`); return; }
+    }
     const entries = range.map(d => ({ date: d, type: getType(d), reason: reason.trim() }));
     const existingDates = new Set(requests.filter(r => r.memberId === memberId).map(r => r.date));
     const dupes = entries.filter(e => existingDates.has(e.date)).map(e => e.date);
@@ -802,11 +804,11 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
             </select>
           </div>
 
-          {memberId && selectedMember && !passcodeVerified && (
+          {memberId && selectedMember && !passcodeVerified && !managerAuthed && (
             <PasscodeModal member={selectedMember} members={members} updateMembers={updateMembers} onClose={() => { setMemberId(""); }} onVerified={() => setPasscodeVerified(true)} />
           )}
 
-          {memberId && selectedMember && passcodeVerified && (
+          {memberId && selectedMember && (passcodeVerified || managerAuthed) && (
             <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
@@ -823,7 +825,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
               </div>
               {(selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#ff99a4" }}></span>Child Care Leave (CCL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#c88abb" }}></span>Child Care Leave (CCL)</span>
                   <span className={`text-xs font-semibold ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining ? " ⚠ insufficient" : ""}
                   </span>
@@ -867,7 +869,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified)} className="w-full bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified && !managerAuthed)} className="w-full bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
@@ -1078,7 +1080,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
                   <span className="text-slate-400">({pu} used · <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{pr} left</span>)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#ff99a4" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#c88abb" }}></span>
                   <span className="text-slate-500 font-medium">CCL:</span>
                   <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({cu} used · <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{cr} left</span>)</span>

@@ -47,7 +47,7 @@
   - AL (Annual Leave): #006af2 (Signal Blue) — white text
   - PH (Public Holiday): #5fad56 (Sage Green) — white text
   - BL (Birthday Leave): #ffd581 (Honey Gold) — dark text (#00262b)
-  - CCL (Child Care Leave): #ff99a4 (Rose Pink) — dark text (#00262b)
+  - CCL (Child Care Leave): #c88abb (Orchid Mauve) — white text
   - RO (Time in-lieu Off): #FE6F61 (Coral Red) — white text
 - **Semantic:** success #16A34A, warning #D97706, error #DC2626, info #2563EB
 - **Dark mode:** Not currently implemented. Strategy: flip to bright green on near-black with green-tinted surfaces.
