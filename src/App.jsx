@@ -8,15 +8,15 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 const LEAVE_TYPES = {
-  A:   { label: "A",   full: "Shift A",           color: "bg-stone-500" },
-  B:   { label: "B",   full: "Shift B",           color: "bg-amber-800" },
-  C:   { label: "C",   full: "Shift C",           color: "bg-orange-900" },
-  OFF: { label: "OFF", full: "Day Off",            color: "bg-stone-600" },
-  AL:  { label: "AL",  full: "Annual Leave",       color: "bg-blue-600" },
-  PH:  { label: "PH",  full: "Public Holiday",     color: "bg-violet-600" },
-  BL:  { label: "BL",  full: "Birthday Leave",     color: "bg-emerald-600" },
-  CCL: { label: "CCL", full: "Child Care Leave",   color: "bg-cyan-600" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   color: "bg-amber-600" },
+  A:   { label: "A",   full: "Shift A",           bg: "#354d51", ink: "#fff" },
+  B:   { label: "B",   full: "Shift B",           bg: "#437278", ink: "#fff" },
+  C:   { label: "C",   full: "Shift C",           bg: "#4f6466", ink: "#fff" },
+  OFF: { label: "OFF", full: "Day Off",            bg: "#a1c2c6", ink: "#00262b" },
+  AL:  { label: "AL",  full: "Annual Leave",       bg: "#0a3890", ink: "#fff" },
+  PH:  { label: "PH",  full: "Public Holiday",     bg: "#abffae", ink: "#00262b" },
+  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#8b3911", ink: "#fff" },
+  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#0b363b", ink: "#fff" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#006af2", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;
@@ -87,8 +87,8 @@ function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, 
   const [c, setC] = useState(false);
   if (c) return (
     <span className="inline-flex items-center gap-1">
-      <button onClick={() => { onConfirm(); setC(false); }} className="text-xs px-2 py-1 rounded-lg bg-red-500 hover:bg-red-600 text-white transition">{confirmLabel}</button>
-      <button onClick={() => setC(false)} className="text-xs px-2 py-1 rounded-lg border border-slate-200 text-slate-500">Cancel</button>
+      <button onClick={() => { onConfirm(); setC(false); }} className="text-xs px-2 py-1 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">{confirmLabel}</button>
+      <button onClick={() => setC(false)} className="text-xs px-2 py-1 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
     </span>
   );
   return <button onClick={() => setC(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
@@ -173,7 +173,7 @@ export default function App() {
   if (!loaded) return (
     <div className="min-h-screen flex items-center justify-center p-8 bg-slate-50" style={{ fontFamily: "'Montserrat', sans-serif" }}>
       <div className="text-center">
-        <div className="bg-hunter-50 rounded-2xl p-4 inline-block mb-3">
+        <div className="bg-hunter-50 rounded-sm p-4 inline-block mb-3">
           <CalendarDays className="w-8 h-8 text-hunter-400 animate-pulse" />
         </div>
         <div className="text-sm text-slate-400 font-medium">Loading leave planner…</div>
@@ -183,20 +183,20 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Montserrat', sans-serif" }}>
-      {loadError && <div className="mb-3 text-sm text-hunter-700 bg-hunter-50 border border-hunter-200 rounded-lg p-2 max-w-6xl mx-auto">{loadError}</div>}
+      {loadError && <div className="mb-3 text-sm text-hunter-700 bg-hunter-50 border border-hunter-200 rounded-sm p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
-        <div className="bg-gradient-to-r from-hunter-900 via-hunter-800 to-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-md">
+        <div className="bg-gradient-to-r from-hunter-900 via-hunter-800 to-slate-800 rounded-sm p-4 sm:p-5 mb-4 shadow-md">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2.5 text-white">
-              <div className="bg-white/15 rounded-xl p-2"><CalendarDays className="w-6 h-6" /></div>
+              <div className="bg-white/15 rounded-sm p-2"><CalendarDays className="w-6 h-6" /></div>
               <div>
                 <h1 className="text-xl sm:text-2xl font-semibold leading-tight tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-xs text-hunter-200/80">Plan, request and manage team time off</p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}><CalendarDays size={16} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2.5 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}><CalendarDays size={16} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2.5 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-800 shadow-sm" : "bg-white/10 text-white hover:bg-white/20 border border-white/20"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                 <Users size={16} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
@@ -223,7 +223,7 @@ export default function App() {
         </button>
       )}
 
-      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg z-[70] animate-[fadeIn_200ms_ease-out]">{toast}</div>}
+      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] animate-[fadeIn_200ms_ease-out]">{toast}</div>}
     </div>
   );
 }
@@ -281,11 +281,11 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   return (
     <div>
       {/* Nav + legend bar */}
-      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
         <div className="flex items-center gap-2">
-          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
-          <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-lg bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-sm font-medium text-hunter-700 transition active:scale-95">Today</button>
-          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95">Next <ChevronRight size={16} /></button>
+          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
+          <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-sm font-medium text-hunter-700 transition active:scale-95">Today</button>
+          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95">Next <ChevronRight size={16} /></button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
@@ -304,9 +304,9 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         {/* Mobile single-column view */}
         <div className="block sm:hidden">
           <div className="flex items-center justify-between mb-2 px-1">
-            <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
+            <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
             <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
-            <button onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
+            <button onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
           </div>
           {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
           <div key={`${months[mobileIdx]?.year}-${months[mobileIdx]?.month}`} className="animate-[fadeIn_200ms_ease-out]">
@@ -322,24 +322,24 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
       {/* Leave type legend */}
       <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
-        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full">
+        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full">
           <div className="text-xs font-semibold text-slate-500 mb-1 w-full tracking-wide uppercase">Leave types</div>
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
-              <span className={`w-2.5 h-2.5 rounded-full ${LEAVE_TYPES[k].color}`}></span>
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
               <span className="text-slate-600 font-medium">{k} <span className="text-slate-400 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
           ))}
         </div>
         <div className="sm:hidden flex items-center gap-1 px-1">
           {LEAVE_KEYS.map(k => (
-            <span key={k} title={`${k} — ${LEAVE_TYPES[k].full}`} className={`w-3 h-3 rounded-full ${LEAVE_TYPES[k].color}`}></span>
+            <span key={k} title={`${k} — ${LEAVE_TYPES[k].full}`} className="w-3 h-3 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
           ))}
         </div>
       </div>
 
       {/* AL Summary Dashboard */}
-      <div className="mt-4 mb-20 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle size={15} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
@@ -365,13 +365,13 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               </div>
               {/* Balance pills */}
               <div className="flex items-center gap-1.5 shrink-0">
-                <div className={`text-xs font-semibold px-2 py-1 rounded-lg ${
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${
                   m.warn ? "bg-hunter-100 text-hunter-700 border border-hunter-200" :
                   m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}>{m.alLeft} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-lg ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "bg-violet-50 text-violet-700 border border-violet-200"}`}>{m.phLeft} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-lg ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "bg-teal-50 text-teal-700 border border-teal-200"}`}>{m.cclLeft} CCL</div>}
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: "#abffae20", color: "#00262b" } : {}}>{m.phLeft} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: "#0b363b15", color: "#0b363b" } : {}}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -396,7 +396,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   const today = todayStr();
   const monthLocked = isMonthLocked(year, month);
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
       <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
         {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
       </div>
@@ -461,7 +461,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
                   const name = member ? member.name : "?";
                   const shortName = name.length > 13 ? name.slice(0, 12) + "…" : name;
                   return (
-                    <div key={r.id} className={`text-[10px] px-1.5 py-0.5 rounded text-white font-medium truncate ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>
+                    <div key={r.id} className="text-[10px] px-1.5 py-0.5 rounded font-medium truncate" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
                       {shortName}
                     </div>
                   );
@@ -497,20 +497,20 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
   function handleVerify() { if (current === member.passcode) { setError(""); onVerified(); } else setError("Incorrect passcode."); }
   function handleSetup() { if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("Passcodes do not match."); return; } save(pass1); onVerified(); }
   function handleChange() { if (current !== member.passcode) { setError("Current passcode incorrect."); return; } if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("Do not match."); return; } save(pass1); onVerified(); }
-  const inp = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const inp = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Key size={16} className="text-hunter-600" />{member.name}'s Passcode</div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
           {mode === "verify" && <>
             <label className="text-xs font-medium text-slate-500">Enter your passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
-            <button onClick={handleVerify} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg py-2 text-sm font-semibold">Unlock</button>
+            <button onClick={handleVerify} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Unlock</button>
             <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="w-full text-xs text-hunter-700">Change my passcode</button>
           </>}
           {mode === "setup" && <>
@@ -520,7 +520,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
             <label className="text-xs font-medium text-slate-500">Confirm</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass2} onChange={e => setPass2(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
-            <button onClick={handleSetup} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg py-2 text-sm font-semibold">Set & continue</button>
+            <button onClick={handleSetup} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Set & continue</button>
           </>}
           {mode === "change" && <>
             <label className="text-xs font-medium text-slate-500">Current passcode</label>
@@ -530,7 +530,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
             <label className="text-xs font-medium text-slate-500">Confirm new</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass2} onChange={e => setPass2(e.target.value.replace(/\D/g, ""))} className={inp} />
             {error && <div className="text-sm text-red-600">{error}</div>}
-            <button onClick={handleChange} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg py-2 text-sm font-semibold">Save & continue</button>
+            <button onClick={handleChange} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Save & continue</button>
             <button onClick={() => { setMode("verify"); setError(""); }} className="w-full text-xs text-slate-400">Back</button>
           </>}
         </div>
@@ -545,17 +545,17 @@ function EditRequestModal({ request, onSave, onClose }) {
   const [reason, setReason] = useState(request.reason || "");
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit — {request.date}</div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
           <div><label className="text-xs font-medium text-slate-500">Leave type</label>
-            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
+            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
-            <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
-          <button onClick={() => onSave({ ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() })} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg py-2 text-sm font-semibold">Save changes</button>
+            <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
+          <button onClick={() => onSave({ ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() })} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Save changes</button>
         </div>
       </div>
     </div>
@@ -579,18 +579,18 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
   function handleDeleteAfterPasscode(r) { updateRequests(allRequests.filter(x => x.id !== r.id)); setPasscodeForDelete(null); if (showToast) showToast("Leave request deleted"); }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
           <div>
             <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-hunter-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}{managerAuthed && <span className="text-[10px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
             <div className="text-xs text-slate-400 mt-0.5">{approvedCount}/{settings.maxSlotsPerDay} slots used</div>
             {manuallyLocked && <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><ShieldAlert size={12} />Locked by manager{lockReason ? `: ${lockReason}` : ""}</div>}
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
         </div>
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 active:scale-[0.98] disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:active:scale-100 text-white rounded-xl py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 active:scale-[0.98] disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
@@ -599,12 +599,12 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                   const member = members.find(m => m.id === r.memberId);
                   const pending = r.status === "pending";
                   return (
-                    <div key={r.id} className={`flex flex-col p-2.5 rounded-xl border transition ${pending ? "border-hunter-200 border-dashed bg-hunter-50/50" : "border-slate-100 hover:border-slate-200"}`}>
+                    <div key={r.id} className={`flex flex-col p-2.5 rounded-sm border transition ${pending ? "border-hunter-200 border-dashed bg-hunter-50/50" : "border-slate-100 hover:border-slate-200"}`}>
                       {/* Clickable row with chevron hint */}
                       <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
                         <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
                         <div className="flex items-center gap-1.5">
-                          <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
                           <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition" />
                         </div>
                       </button>
@@ -618,15 +618,15 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                             ? (
                               // Manager: direct edit + delete, no passcode, bypasses lock
                               <>
-                                <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 rounded-lg border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
-                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => updateRequests(allRequests.filter(x => x.id !== r.id))} />
+                                <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
+                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => updateRequests(allRequests.filter(x => x.id !== r.id))} />
                               </>
                             )
                             : (
                               // Staff: passcode-gated edit + delete
                               <>
-                                <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
-                                <button onClick={() => setPasscodeForDelete(r)} className="text-xs px-3 py-1.5 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 flex items-center gap-1 min-h-[36px]"><Trash2 size={12} />Delete</button>
+                                <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
+                                <button onClick={() => setPasscodeForDelete(r)} className="text-xs px-3 py-1.5 rounded-sm border border-red-200 text-red-500 hover:bg-red-50 flex items-center gap-1 min-h-[36px]"><Trash2 size={12} />Delete</button>
                               </>
                             )
                         }
@@ -641,7 +641,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
           <div className="p-4">
             <button onClick={() => onSelectMember(null)} className="text-xs text-hunter-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />Back</button>
             <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">{selectedMember.name}{selectedMember.isKeyholder && <Key size={14} className="text-amber-500" />}</div>
-            <div className="text-sm text-slate-500 mb-2 bg-slate-50 rounded-lg p-2.5 space-y-1">
+            <div className="text-sm text-slate-500 mb-2 bg-slate-50 rounded-sm p-2.5 space-y-1">
               <div className="flex justify-between"><span>AL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.alBalance || 0) - alUsed(selectedMember.id, currentYear), 0)} left ({alUsed(selectedMember.id, currentYear)} used of {selectedMember.alBalance || 0})</span></div>
               <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, currentYear), 0)} left ({phUsed(selectedMember.id, currentYear)} used of {selectedMember.phBalance || 0})</span></div>
               {(selectedMember.cclBalance || 0) > 0 && <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, currentYear), 0)} left ({cclUsed(selectedMember.id, currentYear)} used of {selectedMember.cclBalance || 0})</span></div>}
@@ -653,7 +653,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                   <span className="text-slate-600 whitespace-nowrap">{r.date}</span>
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-                  <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
+                  <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
                   {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap">{r.updatedAt ? `✎ ${fmtTs(r.updatedAt)}` : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
@@ -763,20 +763,20 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
     const aDates = pendingEntries.filter(e => e.status === "approved").map(e => e.date);
     return (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
-        <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
+        <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
             <div className="font-semibold text-slate-800 flex items-center gap-2"><Clock size={16} className="text-hunter-500" />Manager Approval Needed</div>
-            <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+            <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
-            <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-lg p-3">
+            <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
               <div className="font-medium mb-1">{pDates.join(", ")}</div>
               These date{pDates.length !== 1 ? "s" : ""} exceed the slot limit and will be <span className="font-semibold">pending</span> until a manager approves them.
             </div>
-            {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-lg p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.join(", ")} will appear on the calendar right away.</div></div>}
+            {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
-              <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-lg py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
-              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-gradient-to-r from-hunter-800 to-slate-700 text-white rounded-lg py-2 text-sm font-semibold">Confirm & Submit</button>
+              <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-sm py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
+              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-gradient-to-r from-hunter-800 to-slate-700 text-white rounded-sm py-2 text-sm font-semibold">Confirm & Submit</button>
             </div>
           </div>
         </div>
@@ -784,16 +784,16 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
     );
   }
 
-  const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-400 bg-white appearance-none";
+  const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-400 bg-white appearance-none";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-hunter-600" />New Leave Request</div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
-          {members.length === 0 && <div className="text-sm text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-lg p-2">No team members yet. Add them in the Manager page first.</div>}
+          {members.length === 0 && <div className="text-sm text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-sm p-2">No team members yet. Add them in the Manager page first.</div>}
           <div>
             <label className="text-xs font-medium text-slate-500">Team member</label>
             <select value={memberId} onChange={e => { setMemberId(e.target.value); setPasscodeVerified(false); }} className={cls}>
@@ -807,23 +807,23 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
           )}
 
           {memberId && selectedMember && passcodeVerified && (
-            <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5">
+            <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>Annual Leave (AL)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0a3890" }}></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-violet-500 inline-block"></span>Public Holiday (PH)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#abffae" }}></span>Public Holiday (PH)</span>
                 <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               {(selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-teal-500 inline-block"></span>Child Care Leave (CCL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0b363b" }}></span>Child Care Leave (CCL)</span>
                   <span className={`text-xs font-semibold ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining ? " ⚠ insufficient" : ""}
                   </span>
@@ -840,12 +840,12 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
           <div className="flex items-end gap-2">
             <div className="flex-1"><label className="text-xs font-medium text-slate-500">Default leave type</label>
               <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
-            <button onClick={applyBulk} className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Apply to all</button>
+            <button onClick={applyBulk} className="border border-slate-200 rounded-sm px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Apply to all</button>
           </div>
           {range.length > 0 && (
             <div>
               <label className="text-xs font-medium text-slate-500">Per-day leave type</label>
-              <div className="mt-1 border border-slate-200 rounded-lg max-h-48 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
+              <div className="mt-1 border border-slate-200 rounded-sm max-h-48 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
                 {range.map(d => {
                   const date = parseDateStr(d);
                   const dLocked = isDateLocked(d, lockedSet);
@@ -854,7 +854,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
                   return (
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 ${dLocked ? "bg-slate-100" : willPend ? "bg-hunter-50/50" : ""}`}>
                       <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-hunter-400" />}</span>
-                      <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
+                      <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
                         {LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                       </select>
                     </div>
@@ -866,8 +866,8 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
-          {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified)} className="w-full bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-lg py-2 text-sm font-semibold">Submit Request</button>
+          {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
+          <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified)} className="w-full bg-gradient-to-r from-hunter-800 to-slate-700 hover:brightness-110 disabled:bg-slate-300 disabled:bg-none disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
@@ -890,18 +890,18 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 
   if (!authed) return (
     <div className="max-w-sm mx-auto mt-10">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
         <div className="bg-gradient-to-r from-hunter-900 via-hunter-800 to-slate-800 p-4 flex items-center gap-3">
-          <div className="bg-white/15 rounded-xl p-2"><Lock size={18} className="text-white" /></div>
+          <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
           <div>
             <div className="font-semibold text-white tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Manager Login</div>
             <div className="text-xs text-hunter-200/80">Access team management tools</div>
           </div>
         </div>
         <div className="p-5">
-          <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
-          {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{pwError}</div>}
-          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-lg py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Log in</button>
+          <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
+          {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
+          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Log in</button>
           <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
         </div>
       </div>
@@ -917,7 +917,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                   <Icon size={14} />{t.label}
                   {t.id === "reports" && totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
                 </button>
@@ -927,9 +927,9 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
           {/* Fade edge hint for horizontal scroll */}
           <div className="pointer-events-none absolute right-0 top-0 h-full w-8 bg-gradient-to-l from-slate-50 to-transparent" />
         </div>
-        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
+        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
       </div>
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 min-h-[300px]">
+      <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
         {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
         {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
@@ -972,26 +972,26 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   return (
     <div className="space-y-5">
       {pappr.length > 0 && (
-        <div className="border border-hunter-200 bg-hunter-50 rounded-xl p-3">
+        <div className="border border-hunter-200 bg-hunter-50 rounded-sm p-3">
           <div className="font-semibold text-hunter-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
           <p className="text-xs text-hunter-600 mb-2">These requests exceed the daily slot limit. Approve to add to calendar or reject to remove.</p>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <button onClick={approveSelected} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
-            <ConfirmButton label={`Reject Selected (${selAppr.size})`} confirmLabel="Yes, reject selected" disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onConfirm={rejectSelected} />
-            <button onClick={approveAll} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve All</button>
+            <button onClick={approveSelected} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
+            <ConfirmButton label={`Reject Selected (${selAppr.size})`} confirmLabel="Yes, reject selected" disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onConfirm={rejectSelected} />
+            <button onClick={approveAll} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve All</button>
           </div>
           <div className="space-y-2">
             {pappr.map(r => {
               const m = members.find(mm => mm.id === r.memberId); const ac = requests.filter(x => x.date === r.date && isApproved(x)).length; return (
-                <div key={r.id} className="flex items-center gap-2 border border-hunter-100 bg-white rounded-lg p-2 text-sm">
+                <div key={r.id} className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                   <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
                   <div className="flex-1">
-                    <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {r.date} <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ml-1 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span></div>
+                    <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {r.date} <span className="text-xs px-2 py-0.5 rounded-full font-medium ml-1" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span></div>
                     {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
                     <div className="text-xs text-slate-400">{ac}/{settings.maxSlotsPerDay} approved on this day</div>
                   </div>
-                  <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-lg px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+                  <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
+                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
                 </div>
               );
             })}
@@ -1001,11 +1001,11 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="font-semibold text-slate-800 flex items-center gap-1.5"><FileSpreadsheet size={16} className="text-hunter-600" />Monthly Report</div>
-          <select value={ri} onChange={e => setRi(Number(e.target.value))} className="border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
+          <select value={ri} onChange={e => setRi(Number(e.target.value))} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
         </div>
-        <div className={`text-sm mb-3 rounded-lg border px-3 py-2 ${dc} ${db}`}>Report for {opts[1].label}: {ds}.</div>
-        <div className="flex justify-end mb-2"><button onClick={exportXL} className="text-sm bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-1.5 font-medium flex items-center gap-1.5 min-h-[36px]"><Download size={14} />Export {rm.label} to Excel</button></div>
-        <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-xl">
+        <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {opts[1].label}: {ds}.</div>
+        <div className="flex justify-end mb-2"><button onClick={exportXL} className="text-sm bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 font-medium flex items-center gap-1.5 min-h-[36px]"><Download size={14} />Export {rm.label} to Excel</button></div>
+        <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-sm">
           {mr.length === 0 ? <div className="text-sm text-slate-400 text-center py-3">No requests yet for {rm.label}.</div> : (
             <div className="space-y-1 p-2">
               {mr.map(r => {
@@ -1015,7 +1015,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                     {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-                    <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
                   </div>
                 );
               })}
@@ -1045,7 +1045,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
   function removeMember(id) { updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); }
-  const inp = "border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
+  const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Users size={16} className="text-hunter-600" />Team Members ({currentYear})</div>
@@ -1054,31 +1054,31 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
           const au = alUsed(m.id, currentYear); const pu = phUsed(m.id, currentYear); const cu = cclUsed(m.id, currentYear);
           const ar = Math.max((m.alBalance || 0) - au, 0); const pr = Math.max((m.phBalance || 0) - pu, 0); const cr = Math.max((m.cclBalance || 0) - cu, 0);
           return (
-            <div key={m.id} className="border border-slate-100 rounded-xl p-2.5 hover:border-slate-200 transition">
+            <div key={m.id} className="border border-slate-100 rounded-sm p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
                 <div className="flex-1 font-medium text-slate-700 text-sm min-w-[100px]">{m.name}</div>
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
                   <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-hunter-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> KH
                 </label>
                 <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.passcode ? "set" : "none"}</span>
-                {m.passcode && <ConfirmButton label="Reset PC" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
-                <ConfirmButton label="Remove" confirmLabel="Yes, remove" className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-lg hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
+                {m.passcode && <ConfirmButton label="Reset PC" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
+                <ConfirmButton label="Remove" confirmLabel="Yes, remove" className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-sm hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
               </div>
               <div className="flex items-center gap-4 flex-wrap text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0a3890" }}></span>
                   <span className="text-slate-500 font-medium">AL:</span>
                   <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({au} used · <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{ar} left</span>)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-violet-500 inline-block"></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#abffae" }}></span>
                   <span className="text-slate-500 font-medium">PH:</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({pu} used · <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{pr} left</span>)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-teal-500 inline-block"></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0b363b" }}></span>
                   <span className="text-slate-500 font-medium">CCL:</span>
                   <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({cu} used · <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{cr} left</span>)</span>
@@ -1090,16 +1090,16 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
         {members.length === 0 && <div className="text-sm text-slate-400 text-center py-3">No team members yet.</div>}
       </div>
       <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
-        <input value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === "Enter" && addMember()} placeholder="New team member name" className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
-        <div className="flex items-center gap-1"><span className="text-xs text-slate-500">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
-        <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
+        <input value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === "Enter" && addMember()} placeholder="New team member name" className="flex-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
+        <div className="flex items-center gap-1"><span className="text-xs text-slate-500">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-sm px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
+        <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
       </div>
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
         <p className="text-xs text-slate-400 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added. KH = Keyholder. PC = Passcode.</p>
         <ConfirmButton
           label="Reset all PH to 11"
           confirmLabel="Yes, reset all"
-          className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-hunter-200 text-hunter-600 hover:bg-hunter-50 whitespace-nowrap"
+          className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-600 hover:bg-hunter-50 whitespace-nowrap"
           onConfirm={() => updateMembers(members.map(m => ({ ...m, phBalance: 11 })))}
         />
       </div>
@@ -1124,7 +1124,7 @@ function LabelsPanel({ labels, updateLabels, members, updateMembers }) {
     updateLabels(labels.filter(l => l.id !== id));
     // PH balance is not auto-decremented by label removal
   }
-  const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><Tag size={16} className="text-hunter-600" />Calendar Labels</div>
@@ -1136,7 +1136,7 @@ function LabelsPanel({ labels, updateLabels, members, updateMembers }) {
           <input value={labelText} onChange={e => setLabelText(e.target.value)} placeholder='e.g. "PH - Christmas Day" or "Stocktake"' className={cls} />
           {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 text-white font-medium" style={{ backgroundColor: getLabelColor(labelText) }}>{isph ? "🏖 Public Holiday label" : "📅 Event label"}</div>}
         </div>
-        <button onClick={addLabel} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
+        <button onClick={addLabel} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
       </div>
       <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
         {[...labels].sort((a, b) => a.date.localeCompare(b.date)).map(l => (
@@ -1147,7 +1147,7 @@ function LabelsPanel({ labels, updateLabels, members, updateMembers }) {
               <span className="text-slate-700 truncate">{l.text}</span>
               {isPHLabel(l.text) && <span className="text-xs text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-full px-1.5 py-0.5 shrink-0">PH</span>}
             </span>
-            <button onClick={() => removeLabel(l.id)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
+            <button onClick={() => removeLabel(l.id)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
           </div>
         ))}
         {labels.length === 0 && <div className="text-sm text-slate-400 text-center py-3">No labels added yet.</div>}
@@ -1159,7 +1159,7 @@ function LabelsPanel({ labels, updateLabels, members, updateMembers }) {
 // ---------- Locked Dates ----------
 function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
   const [start, setStart] = useState(todayStr()); const [end, setEnd] = useState(todayStr()); const [label, setLabel] = useState(""); const [error, setError] = useState("");
-  const cls = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
   function addRange() {
     setError("");
     if (!start || !end) { setError("Please select both dates."); return; }
@@ -1175,9 +1175,9 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
         <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
         <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
         <div className="flex-1 min-w-[140px]"><label className="text-xs font-medium text-slate-500">Reason (optional)</label><input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Year-end sale period" className={cls} /></div>
-        <button onClick={addRange} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Lock size={14} />Lock</button>
+        <button onClick={addRange} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Lock size={14} />Lock</button>
       </div>
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-2 mb-3">{error}</div>}
+      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2 mb-3">{error}</div>}
       <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
         {[...lockedRanges].sort((a, b) => a.start.localeCompare(b.start)).map(r => {
           const count = dateRangeArr(r.start, r.end).length;
@@ -1186,7 +1186,7 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
               <span className="text-slate-600 whitespace-nowrap flex items-center gap-1"><Lock size={12} className="text-slate-400" />{r.start === r.end ? r.start : `${r.start} → ${r.end}`}</span>
               <span className="text-xs text-slate-400">{count} day{count !== 1 ? "s" : ""}</span>
               {r.label && <span className="text-slate-700 flex-1 truncate">{r.label}</span>}
-              <button onClick={() => updateLockedRanges(lockedRanges.filter(x => x.id !== r.id))} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
+              <button onClick={() => updateLockedRanges(lockedRanges.filter(x => x.id !== r.id))} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
             </div>
           );
         })}
@@ -1199,7 +1199,7 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
 // ---------- Settings ----------
 function SettingsPanel({ settings, updateSettings }) {
   const [pw, setPw] = useState("");
-  const cls = "border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const cls = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><SettingsIcon size={16} className="text-hunter-600" />Settings</div>
@@ -1210,7 +1210,7 @@ function SettingsPanel({ settings, updateSettings }) {
       <div className="flex items-center gap-2 flex-wrap">
         <label className="text-sm text-slate-600">Change manager password:</label>
         <input type="text" value={pw} onChange={e => setPw(e.target.value)} placeholder="New password" className={`${cls} flex-1 min-w-[140px]`} />
-        <button onClick={() => { if (pw.trim()) { updateSettings({ ...settings, managerPassword: pw.trim() }); setPw(""); } }} className="bg-slate-600 hover:bg-slate-700 text-white rounded-lg px-3 py-1.5 min-h-[36px] text-sm font-medium">Update</button>
+        <button onClick={() => { if (pw.trim()) { updateSettings({ ...settings, managerPassword: pw.trim() }); setPw(""); } }} className="bg-slate-600 hover:bg-slate-700 text-white rounded-sm px-3 py-1.5 min-h-[36px] text-sm font-medium">Update</button>
       </div>
       <p className="text-xs text-slate-400 mt-4">Auto-lock: months lock from the {LOCK_DAY}th of the prior month. Report: next month due by the {REPORT_DAY}th. Use Locked Dates tab for specific date blocking.</p>
     </div>
@@ -1243,14 +1243,14 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
         <div className="space-y-1 max-h-[440px] overflow-y-auto custom-scrollbar">
           {memberReqs.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No leave records for this year.</div>}
           {memberReqs.map(r => (
-            <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-lg px-3 py-2 hover:border-slate-200 transition">
+            <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition">
               <span className="text-slate-500 whitespace-nowrap w-24 shrink-0">{r.date}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium shrink-0 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
               {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? ` · ✎ ${fmtTs(r.updatedAt)}` : ""}</span>}
-              <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
-              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+              <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
+              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
             </div>
           ))}
         </div>
@@ -1271,7 +1271,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
           const pending = mReqs.filter(r => r.status === "pending").length;
           return (
             <button key={m.id} onClick={() => setSelectedMemberId(m.id)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-100 hover:border-hunter-200 hover:bg-hunter-50/30 transition text-left">
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-sm border border-slate-100 hover:border-hunter-200 hover:bg-hunter-50/30 transition text-left">
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
                   {m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}

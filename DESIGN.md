@@ -39,16 +39,16 @@
 - **Ink Muted:** #5A6B5E — secondary text, labels
 - **Ink Faint:** #8A9A8E — timestamps, placeholders
 - **Border:** #D4DDD6 — card borders, dividers
-- **Leave type colors (semantic, not brand):**
-  - Shift A: stone-500 (#78716C) — warm neutral
-  - Shift B: amber-800 (#92400E) — warm brown
-  - Shift C: orange-900 (#7C2D12) — deep rust
-  - OFF (Day Off): stone-600 (#57534E) — darker neutral
-  - AL (Annual Leave): blue-600 (#2563EB)
-  - PH (Public Holiday): violet-600 (#7C3AED)
-  - BL (Birthday Leave): emerald-600 (#059669)
-  - CCL (Child Care Leave): cyan-600 (#0891B2)
-  - RO (Time in-lieu Off): amber-600 (#D97706)
+- **Leave type colors (Customer.io-inspired accent palette):**
+  - Shift A: #354d51 (Slate Ink) — cool neutral, white text
+  - Shift B: #437278 (Patina Teal) — mid teal, white text
+  - Shift C: #4f6466 (Dove) — warm gray, white text
+  - OFF (Day Off): #a1c2c6 (Sea Mist) — light teal, dark text (#00262b)
+  - AL (Annual Leave): #0a3890 (Cobalt Indigo) — white text
+  - PH (Public Holiday): #abffae (Sulfur Glow) — dark text (#00262b)
+  - BL (Birthday Leave): #8b3911 (Rust Oxide) — white text
+  - CCL (Child Care Leave): #0b363b (Botanical Teal) — white text
+  - RO (Time in-lieu Off): #006af2 (Signal Blue) — white text
 - **Semantic:** success #16A34A, warning #D97706, error #DC2626, info #2563EB
 - **Dark mode:** Not currently implemented. Strategy: flip to bright green on near-black with green-tinted surfaces.
 
@@ -61,7 +61,7 @@
 - **Approach:** Grid-disciplined
 - **Grid:** 7-column calendar grid (the hero), 2-month side-by-side on desktop, single swipeable on mobile
 - **Max content width:** 1152px (max-w-6xl)
-- **Border radius:** sm:4px (inputs), md:8px (buttons, chips), lg:12px (cards, modals), full:9999px (pills, tags)
+- **Border radius:** 2px on all rectangular elements (buttons, inputs, cards, modals, panels). 9999px on pills/tags only. Sharp corners are a deliberate choice — instrument panel, not SaaS dashboard. Inspired by Customer.io's 2px-radius-law.
 
 ## Motion
 - **Approach:** Minimal-functional
