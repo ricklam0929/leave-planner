@@ -1223,6 +1223,7 @@ function SettingsPanel({ settings, updateSettings }) {
 function LogPanel({ members, requests, updateRequests, currentYear }) {
   const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [editingRequest, setEditingRequest] = useState(null);
+  const [typeFilter, setTypeFilter] = useState("ALL");
 
   function handleSaveEdit(updated) {
     updateRequests(requests.map(r => r.id === updated.id ? updated : r));
@@ -1231,23 +1232,30 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
 
   const yearRequests = requests.filter(r => r.date.startsWith(String(currentYear)));
 
-  // If viewing a specific member
   if (selectedMemberId) {
     const member = members.find(m => m.id === selectedMemberId);
-    const memberReqs = yearRequests.filter(r => r.memberId === selectedMemberId).sort((a, b) => a.date.localeCompare(b.date));
+    const allMemberReqs = yearRequests.filter(r => r.memberId === selectedMemberId).sort((a, b) => a.date.localeCompare(b.date));
+    const memberReqs = typeFilter === "ALL" ? allMemberReqs : allMemberReqs.filter(r => r.type === typeFilter);
+    const typeCounts = {};
+    allMemberReqs.forEach(r => { typeCounts[r.type] = (typeCounts[r.type] || 0) + 1; });
     return (
       <div>
-        <button onClick={() => setSelectedMemberId(null)} className="text-xs text-hunter-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />All staff</button>
+        <button onClick={() => { setSelectedMemberId(null); setTypeFilter("ALL"); }} className="text-xs text-hunter-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />All staff</button>
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">
           <ClipboardList size={16} className="text-hunter-600" />{member ? member.name : "Unknown"} — Leave History {currentYear}
         </div>
-        <div className="text-xs text-slate-400 mb-3">{memberReqs.length} record{memberReqs.length !== 1 ? "s" : ""}</div>
-        <div className="space-y-1 max-h-[440px] overflow-y-auto custom-scrollbar">
-          {memberReqs.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No leave records for this year.</div>}
+        <div className="flex items-center gap-2 mb-3 flex-wrap">
+          <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({allMemberReqs.length})</button>
+          {LEAVE_KEYS.filter(k => typeCounts[k]).map(k => (
+            <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k} ({typeCounts[k]})</button>
+          ))}
+        </div>
+        <div className="space-y-1 max-h-[400px] overflow-y-auto custom-scrollbar">
+          {memberReqs.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No {typeFilter !== "ALL" ? LEAVE_TYPES[typeFilter]?.full + " " : ""}records for this year.</div>}
           {memberReqs.map(r => (
             <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition">
               <span className="text-slate-500 whitespace-nowrap w-24 shrink-0">{r.date}</span>
-              <span className={`text-xs px-2 py-0.5 rounded-full text-white font-medium shrink-0 ${LEAVE_TYPES[r.type]?.color || "bg-slate-400"}`}>{r.type}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
               {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? ` · ✎ ${fmtTs(r.updatedAt)}` : ""}</span>}
