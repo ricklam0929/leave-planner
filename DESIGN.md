@@ -44,11 +44,11 @@
   - Shift B: #437278 (Patina Teal) — mid teal, white text
   - Shift C: #4f6466 (Dove) — warm gray, white text
   - OFF (Day Off): #a1c2c6 (Sea Mist) — light teal, dark text (#00262b)
-  - AL (Annual Leave): #0a3890 (Cobalt Indigo) — white text
-  - PH (Public Holiday): #abffae (Sulfur Glow) — dark text (#00262b)
-  - BL (Birthday Leave): #8b3911 (Rust Oxide) — white text
-  - CCL (Child Care Leave): #0b363b (Botanical Teal) — white text
-  - RO (Time in-lieu Off): #006af2 (Signal Blue) — white text
+  - AL (Annual Leave): #006af2 (Signal Blue) — white text
+  - PH (Public Holiday): #5fad56 (Sage Green) — white text
+  - BL (Birthday Leave): #ffd581 (Honey Gold) — dark text (#00262b)
+  - CCL (Child Care Leave): #ff99a4 (Rose Pink) — dark text (#00262b)
+  - RO (Time in-lieu Off): #FE6F61 (Coral Red) — white text
 - **Semantic:** success #16A34A, warning #D97706, error #DC2626, info #2563EB
 - **Dark mode:** Not currently implemented. Strategy: flip to bright green on near-black with green-tinted surfaces.
 

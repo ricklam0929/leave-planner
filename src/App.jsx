@@ -12,11 +12,11 @@ const LEAVE_TYPES = {
   B:   { label: "B",   full: "Shift B",           bg: "#437278", ink: "#fff" },
   C:   { label: "C",   full: "Shift C",           bg: "#4f6466", ink: "#fff" },
   OFF: { label: "OFF", full: "Day Off",            bg: "#a1c2c6", ink: "#00262b" },
-  AL:  { label: "AL",  full: "Annual Leave",       bg: "#0a3890", ink: "#fff" },
-  PH:  { label: "PH",  full: "Public Holiday",     bg: "#abffae", ink: "#00262b" },
-  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#8b3911", ink: "#fff" },
-  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#0b363b", ink: "#fff" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#006af2", ink: "#fff" },
+  AL:  { label: "AL",  full: "Annual Leave",       bg: "#006af2", ink: "#fff" },
+  PH:  { label: "PH",  full: "Public Holiday",     bg: "#5fad56", ink: "#fff" },
+  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#ffd581", ink: "#00262b" },
+  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#ff99a4", ink: "#00262b" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#FE6F61", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;
@@ -370,8 +370,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}>{m.alLeft} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: "#abffae20", color: "#00262b" } : {}}>{m.phLeft} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: "#0b363b15", color: "#0b363b" } : {}}>{m.cclLeft} CCL</div>}
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: "#5fad5620", color: "#2d4f33" } : {}}>{m.phLeft} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: "#ff99a420", color: "#7a1a24" } : {}}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -810,20 +810,20 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, o
             <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0a3890" }}></span>Annual Leave (AL)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#006af2" }}></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#abffae" }}></span>Public Holiday (PH)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#5fad56" }}></span>Public Holiday (PH)</span>
                 <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
                 </span>
               </div>
               {(selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0b363b" }}></span>Child Care Leave (CCL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#ff99a4" }}></span>Child Care Leave (CCL)</span>
                   <span className={`text-xs font-semibold ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining ? " ⚠ insufficient" : ""}
                   </span>
@@ -1066,19 +1066,19 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
               </div>
               <div className="flex items-center gap-4 flex-wrap text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0a3890" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#006af2" }}></span>
                   <span className="text-slate-500 font-medium">AL:</span>
                   <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({au} used · <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{ar} left</span>)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#abffae" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#5fad56" }}></span>
                   <span className="text-slate-500 font-medium">PH:</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({pu} used · <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{pr} left</span>)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#0b363b" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#ff99a4" }}></span>
                   <span className="text-slate-500 font-medium">CCL:</span>
                   <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                   <span className="text-slate-400">({cu} used · <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{cr} left</span>)</span>
