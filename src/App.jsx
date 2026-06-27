@@ -8,15 +8,15 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 const LEAVE_TYPES = {
-  A:   { label: "A",   full: "Shift A",           color: "bg-slate-500" },
-  B:   { label: "B",   full: "Shift B",           color: "bg-slate-500" },
-  C:   { label: "C",   full: "Shift C",           color: "bg-slate-500" },
-  OFF: { label: "OFF", full: "Day Off",            color: "bg-slate-500" },
-  AL:  { label: "AL",  full: "Annual Leave",       color: "bg-blue-500" },
-  PH:  { label: "PH",  full: "Public Holiday",     color: "bg-violet-500" },
-  BL:  { label: "BL",  full: "Birthday Leave",     color: "bg-green-500" },
-  CCL: { label: "CCL", full: "Child Care Leave",   color: "bg-teal-500" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   color: "bg-amber-500" },
+  A:   { label: "A",   full: "Shift A",           color: "bg-stone-500" },
+  B:   { label: "B",   full: "Shift B",           color: "bg-amber-800" },
+  C:   { label: "C",   full: "Shift C",           color: "bg-orange-900" },
+  OFF: { label: "OFF", full: "Day Off",            color: "bg-stone-600" },
+  AL:  { label: "AL",  full: "Annual Leave",       color: "bg-blue-600" },
+  PH:  { label: "PH",  full: "Public Holiday",     color: "bg-violet-600" },
+  BL:  { label: "BL",  full: "Birthday Leave",     color: "bg-emerald-600" },
+  CCL: { label: "CCL", full: "Child Care Leave",   color: "bg-cyan-600" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   color: "bg-amber-600" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;

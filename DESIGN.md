@@ -40,12 +40,15 @@
 - **Ink Faint:** #8A9A8E — timestamps, placeholders
 - **Border:** #D4DDD6 — card borders, dividers
 - **Leave type colors (semantic, not brand):**
-  - Shift A/B/C, OFF: slate-500 (#64748B)
-  - AL (Annual Leave): blue-500 (#3B82F6)
-  - PH (Public Holiday): violet-500 (#8B5CF6)
-  - BL (Birthday Leave): green-500 (#22C55E)
-  - CCL (Child Care Leave): teal-500 (#14B8A6)
-  - RO (Time in-lieu Off): amber-500 (#F59E0B)
+  - Shift A: stone-500 (#78716C) — warm neutral
+  - Shift B: amber-800 (#92400E) — warm brown
+  - Shift C: orange-900 (#7C2D12) — deep rust
+  - OFF (Day Off): stone-600 (#57534E) — darker neutral
+  - AL (Annual Leave): blue-600 (#2563EB)
+  - PH (Public Holiday): violet-600 (#7C3AED)
+  - BL (Birthday Leave): emerald-600 (#059669)
+  - CCL (Child Care Leave): cyan-600 (#0891B2)
+  - RO (Time in-lieu Off): amber-600 (#D97706)
 - **Semantic:** success #16A34A, warning #D97706, error #DC2626, info #2563EB
 - **Dark mode:** Not currently implemented. Strategy: flip to bright green on near-black with green-tinted surfaces.
 
