@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import {
-  CalendarDays, ChevronLeft, ChevronRight, Plus, X, Users, FileSpreadsheet,
+  CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Users, FileSpreadsheet,
   Tag, Lock, Settings as SettingsIcon, ClipboardList, Pencil, Trash2, Key,
   Download, AlertTriangle, ShieldAlert, Unlock, Clock, CheckCircle2, LogOut, ChevronRight as ChevronRightSm,
 } from "lucide-react";
@@ -1003,7 +1003,10 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="font-semibold text-slate-800 flex items-center gap-1.5"><FileSpreadsheet size={16} className="text-hunter-600" />Monthly Report</div>
-          <select value={ri} onChange={e => setRi(Number(e.target.value))} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
+          <div className="relative">
+            <select value={ri} onChange={e => setRi(Number(e.target.value))} className="appearance-none border border-slate-200 rounded-sm px-3 py-1.5 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 bg-white text-slate-700">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
+            <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          </div>
         </div>
         <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {opts[1].label}: {ds}.</div>
         <div className="flex justify-end mb-2"><button onClick={exportXL} className="text-sm bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 font-medium flex items-center gap-1.5 min-h-[36px]"><Download size={14} />Export {rm.label} to Excel</button></div>
@@ -1060,10 +1063,10 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
               <div className="flex items-center gap-2 flex-wrap mb-2">
                 <div className="flex-1 font-medium text-slate-700 text-sm min-w-[100px]">{m.name}</div>
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
-                  <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-hunter-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> KH
+                  <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-hunter-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> Keyholder
                 </label>
-                <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.passcode ? "set" : "none"}</span>
-                {m.passcode && <ConfirmButton label="Reset PC" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
+                <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.passcode ? "code set" : "no code"}</span>
+                {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
                 <ConfirmButton label="Remove" confirmLabel="Yes, remove" className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-sm hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
               </div>
               <div className="flex items-center gap-4 flex-wrap text-xs">
@@ -1071,19 +1074,19 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
                   <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#006af2" }}></span>
                   <span className="text-slate-500 font-medium">AL:</span>
                   <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} />
-                  <span className="text-slate-400">({au} used · <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{ar} left</span>)</span>
+                  <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{ar} left</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#5fad56" }}></span>
                   <span className="text-slate-500 font-medium">PH:</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
-                  <span className="text-slate-400">({pu} used · <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{pr} left</span>)</span>
+                  <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{pr} left</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#c88abb" }}></span>
                   <span className="text-slate-500 font-medium">CCL:</span>
                   <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
-                  <span className="text-slate-400">({cu} used · <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-semibold"}>{cr} left</span>)</span>
+                  <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} left</span>
                 </div>
               </div>
             </div>
@@ -1097,7 +1100,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
         <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
       </div>
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-xs text-slate-400 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added. KH = Keyholder. PC = Passcode.</p>
+        <p className="text-xs text-slate-400 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added.</p>
         <ConfirmButton
           label="Reset all PH to 11"
           confirmLabel="Yes, reset all"
