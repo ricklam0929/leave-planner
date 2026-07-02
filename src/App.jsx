@@ -87,7 +87,7 @@ function isApproved(r) { return r.status !== "pending"; }
 function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, confirm", disabled = false }) {
   const [c, setC] = useState(false);
   if (c) return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
       <button onClick={() => { onConfirm(); setC(false); }} className="text-xs px-2 py-1 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">{confirmLabel}</button>
       <button onClick={() => setC(false)} className="text-xs px-2 py-1 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
     </span>
@@ -205,8 +205,8 @@ export default function App() {
           </div>
         </div>
 
-        {view === "calendar" && <CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} />}
-        {view === "manager" && <ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} />}
+        {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} /></div>}
+        {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
       </div>
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} managerAuthed={managerAuthed} showToast={showToast} />}
@@ -219,7 +219,7 @@ export default function App() {
           const defaultStart = `${bm.year}-${pad(bm.month + 1)}-01`;
           setRequestDefaultDate(defaultStart);
           setShowRequestModal(true);
-        }} className="fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg hover:shadow-xl px-5 py-3 font-semibold text-sm tracking-wide transition-all flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+        }} className="fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 hover:scale-105 active:scale-95 text-white rounded-full shadow-lg hover:shadow-xl px-5 py-3 font-semibold text-sm tracking-wide transition-all flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
           <Plus size={18} /> Request Leave
         </button>
       )}
@@ -379,8 +379,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               <div className="w-20 shrink-0 hidden sm:block">
                 <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all ${m.h2Used >= m.h2Target ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
-                    style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%` }}
+                    className={`h-full rounded-full ${m.h2Used >= m.h2Target ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
+                    style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
                   />
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5 text-right">{m.h2Used >= m.h2Target ? "✓ done" : `${m.h2Remaining} left`}</div>
@@ -870,7 +870,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
-          {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
+          {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
           <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified && !managerAuthed)} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
@@ -934,12 +934,14 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
-        {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
-        {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
-        {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
-        {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
-        {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
-        {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} currentYear={currentYear} />}
+        <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
+          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
+          {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
+          {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
+          {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
+          {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
+          {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} currentYear={currentYear} />}
+        </div>
       </div>
     </div>
   );
