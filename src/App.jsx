@@ -37,7 +37,7 @@ function firstUnlockedMonthStr() {
   const add = t.getDate() >= LOCK_DAY ? 2 : 1;
   return toDateStr(new Date(t.getFullYear(), t.getMonth() + add, 1));
 }
-function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (isNaN(d.getTime())) return iso; return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0,3)}`; }
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
@@ -86,15 +86,37 @@ function buildLockedSet(ranges) {
 }
 function isApproved(r) { return r.status !== "pending" && r.status !== "rejected"; }
 
-function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, confirm", disabled = false }) {
+function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, confirm", disabled = false, danger = true }) {
   const [c, setC] = useState(false);
   if (c) return (
     <span className="inline-flex items-center gap-1" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
-      <button onClick={() => { onConfirm(); setC(false); }} className="text-xs px-2 py-1 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">{confirmLabel}</button>
+      <button onClick={() => { onConfirm(); setC(false); }} className={`text-xs px-2 py-1 rounded-sm text-white transition ${danger ? "bg-red-500 hover:bg-red-600" : "bg-hunter-700 hover:bg-hunter-800"}`}>{confirmLabel}</button>
       <button onClick={() => setC(false)} className="text-xs px-2 py-1 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
     </span>
   );
   return <button onClick={() => setC(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
+}
+
+// Reject with an optional reason, captured inline before committing
+function RejectButton({ onReject, label = "Reject", className = "", disabled = false }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  if (open) return (
+    <span className="inline-flex items-center gap-1 flex-wrap" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
+      <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason (optional)" maxLength={120} autoFocus className="text-xs border border-slate-200 rounded-sm px-2 py-1 w-36 focus:outline-none focus:ring-2 focus:ring-hunter-200" />
+      <button onClick={() => { onReject(reason.trim()); setOpen(false); setReason(""); }} className="text-xs px-2 py-1 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">Reject</button>
+      <button onClick={() => { setOpen(false); setReason(""); }} className="text-xs px-2 py-1 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
+    </span>
+  );
+  return <button onClick={() => setOpen(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
+}
+
+function useEscape(onClose) {
+  useEffect(() => {
+    const h = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
 }
 
 // ===================== Main App =====================
@@ -113,7 +135,11 @@ export default function App() {
   const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [requestDefaultDate, setRequestDefaultDate] = useState(null);
-  const [managerAuthed, setManagerAuthed] = useState(false);
+  const [managerAuthed, setManagerAuthedRaw] = useState(() => sessionStorage.getItem("lp_mgr") === "1");
+  function setManagerAuthed(v) { setManagerAuthedRaw(v); if (v) sessionStorage.setItem("lp_mgr", "1"); else sessionStorage.removeItem("lp_mgr"); }
+  const [me, setMe] = useState(() => localStorage.getItem("lp_me") || null);
+  const [showWhoAmI, setShowWhoAmI] = useState(false);
+  const whoAmIThen = useRef(null);
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [toast, setToast] = useState(null);
@@ -133,11 +159,12 @@ export default function App() {
     })();
   }, []);
 
-  function updateMembers(next) { setMembers(next); saveTable("leave_members", next).catch(e => console.error(e)); }
-  function updateRequests(next) { setRequests(next); saveTable("leave_requests", next).catch(e => console.error(e)); }
-  function updateLabels(next) { setLabels(next); saveTable("leave_labels", next).catch(e => console.error(e)); }
-  function updateLockedRanges(next) { setLockedRanges(next); saveTable("leave_locked_ranges", next).catch(e => console.error(e)); }
-  function updateSettings(next) { setSettings(next); saveSettings(next).catch(e => console.error(e)); }
+  function saveFail(e) { console.error(e); showToast("Couldn't save — check your connection and try again."); }
+  function updateMembers(next) { setMembers(next); saveTable("leave_members", next).catch(saveFail); }
+  function updateRequests(next) { setRequests(next); saveTable("leave_requests", next).catch(saveFail); }
+  function updateLabels(next) { setLabels(next); saveTable("leave_labels", next).catch(saveFail); }
+  function updateLockedRanges(next) { setLockedRanges(next); saveTable("leave_locked_ranges", next).catch(saveFail); }
+  function updateSettings(next) { setSettings(next); saveSettings(next).catch(saveFail); }
 
   const currentYear = new Date().getFullYear();
   const lockedSet = buildLockedSet(lockedRanges);
@@ -167,10 +194,33 @@ export default function App() {
 
   const pendingApprovals = requests.filter(r => r.status === "pending").length;
   const totalAlerts = pendingApprovals;
-  const anyModalOpen = selectedDay || showRequestModal;
+  const anyModalOpen = selectedDay || showRequestModal || showWhoAmI;
 
-  function openRequestForDate(dateStr) {
-    setRequestDefaultDate(dateStr); setSelectedDay(null); setSelectedMemberId(null); setShowRequestModal(true);
+  const meMember = me ? members.find(m => m.id === me) : null;
+  // Clear a stale device identity (member was removed)
+  useEffect(() => {
+    if (loaded && me && members.length > 0 && !members.find(m => m.id === me)) { setMe(null); localStorage.removeItem("lp_me"); }
+  }, [loaded, members, me]);
+  // First launch on this device: ask who you are
+  useEffect(() => {
+    if (loaded && members.length > 0 && !localStorage.getItem("lp_me")) setShowWhoAmI(true);
+  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function pickMe(id) {
+    setMe(id); localStorage.setItem("lp_me", id); setShowWhoAmI(false);
+    if (whoAmIThen.current === "request") setShowRequestModal(true);
+    whoAmIThen.current = null;
+  }
+  function switchUser(then = null) {
+    whoAmIThen.current = then; setShowRequestModal(false); setShowWhoAmI(true);
+  }
+
+  function startRequest(dateStr) {
+    const bm = baseMonth;
+    const d = dateStr || (isMonthLocked(bm.year, bm.month) ? firstUnlockedMonthStr() : `${bm.year}-${pad(bm.month + 1)}-01`);
+    setRequestDefaultDate(d); setSelectedDay(null); setSelectedMemberId(null);
+    if (!managerAuthed && !meMember) { whoAmIThen.current = "request"; setShowWhoAmI(true); return; }
+    setShowRequestModal(true);
   }
 
   if (!loaded) return (
@@ -207,22 +257,18 @@ export default function App() {
           </div>
         </div>
 
-        {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} /></div>}
+        {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
         {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
       </div>
 
-      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={openRequestForDate} managerAuthed={managerAuthed} showToast={showToast} />}
-      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
+      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} showToast={showToast} />}
+      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
+      {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
-      {/* FAB hidden when any modal is open */}
+      {/* Mobile-only FAB; desktop uses the toolbar button */}
       {view === "calendar" && !anyModalOpen && (
-        <button onClick={() => {
-          const bm = baseMonth;
-          const defaultStart = isMonthLocked(bm.year, bm.month) ? firstUnlockedMonthStr() : `${bm.year}-${pad(bm.month + 1)}-01`;
-          setRequestDefaultDate(defaultStart);
-          setShowRequestModal(true);
-        }} aria-label="Request Leave" className="fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 hover:scale-105 active:scale-95 text-white rounded-full shadow-lg hover:shadow-xl p-3.5 sm:px-5 sm:py-3 font-semibold text-sm tracking-wide transition-all flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-          <Plus size={18} /><span className="hidden sm:inline">Request Leave</span>
+        <button onClick={() => startRequest()} aria-label="Request Leave" className="sm:hidden fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg p-3.5 font-semibold text-sm transition-all flex items-center">
+          <Plus size={18} />
         </button>
       )}
 
@@ -232,7 +278,7 @@ export default function App() {
 }
 
 // ===================== Calendar =====================
-function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick }) {
+function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick, meMember, onRequestLeave, onSwitchUser }) {
   // Mobile: track which of the NUM_MONTHS to show (0 or 1)
   const [mobileIdx, setMobileIdx] = useState(0);
   const [swipeHintVisible, setSwipeHintVisible] = useState(() => !localStorage.getItem("lp_swiped"));
@@ -289,6 +335,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
           <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-sm font-medium text-hunter-700 transition active:scale-95">Today</button>
           <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95">Next <ChevronRight size={16} /></button>
+          <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2.5 rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-sm font-semibold tracking-wide transition active:scale-95" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><Plus size={15} /> Request Leave</button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
@@ -347,6 +394,39 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           ))}
         </div>
       </div>
+
+      {/* Your requests — closure loop for the device identity */}
+      {meMember && (() => {
+        const today = todayStr();
+        const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
+        const mine = requests
+          .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .slice(0, 6);
+        return (
+          <div className="mt-4 bg-white rounded-sm border border-slate-200 shadow-sm">
+            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-700">Your requests — {meMember.name}</span>
+              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
+            </div>
+            {mine.length === 0 ? (
+              <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
+            ) : (
+              <div className="divide-y divide-slate-50">
+                {mine.map(r => (
+                  <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm">
+                    <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                    {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
+                    {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
+                    {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* AL Summary Dashboard */}
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
@@ -498,9 +578,41 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
   );
 }
 
+// ===================== Who Am I (device identity) =====================
+function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
+  const [verifying, setVerifying] = useState(null);
+  useEscape(onClose);
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
+      <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
+          <div className="font-semibold text-slate-800 flex items-center gap-2 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><Users size={16} className="text-hunter-600" />Who are you?</div>
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
+        </div>
+        <div className="p-4">
+          <p className="text-xs text-slate-500 mb-3">Pick your name — leave requests on this device will be made as you. Names with a lock need their passcode.</p>
+          <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
+            {members.map(m => (
+              <button key={m.id} onClick={() => m.passcode ? setVerifying(m) : onPick(m.id)}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-sm border text-sm text-left transition ${m.id === current ? "border-hunter-400 bg-hunter-50 font-semibold text-hunter-800" : "border-slate-100 text-slate-700 hover:border-hunter-200 hover:bg-hunter-50/40"}`}>
+                <span className="flex items-center gap-1.5">{m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
+                {m.passcode ? <Lock size={12} className="text-slate-400" /> : <span className="text-[10px] text-slate-400">no code yet</span>}
+              </button>
+            ))}
+            {members.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No team members yet.</div>}
+          </div>
+          <button onClick={onClose} className="w-full text-xs text-slate-400 mt-3">Skip for now</button>
+        </div>
+      </div>
+      {verifying && <div onClick={e => e.stopPropagation()}><PasscodeModal member={verifying} members={members} updateMembers={updateMembers} onClose={() => setVerifying(null)} onVerified={() => { onPick(verifying.id); setVerifying(null); }} /></div>}
+    </div>
+  );
+}
+
 // ===================== Passcode Modal =====================
 function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) {
   const [mode, setMode] = useState(member.passcode ? "verify" : "setup");
+  useEscape(onClose);
   const [current, setCurrent] = useState(""); const [pass1, setPass1] = useState(""); const [pass2, setPass2] = useState(""); const [error, setError] = useState("");
   const valid = v => /^\d{4,8}$/.test(v);
   function save(c) { updateMembers(members.map(m => m.id === member.id ? { ...m, passcode: c } : m)); }
@@ -524,7 +636,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
             <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="w-full text-xs text-hunter-700">Change my passcode</button>
           </>}
           {mode === "setup" && <>
-            <p className="text-xs text-slate-500">Set a 4–8 digit passcode to protect your leave edits.</p>
+            <p className="text-xs text-slate-500">Create a 4–8 digit passcode for {member.name}. You'll need it to submit or edit this person's leave from now on.</p>
             <label className="text-xs font-medium text-slate-500">New passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass1} onChange={e => setPass1(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             <label className="text-xs font-medium text-slate-500">Confirm</label>
@@ -553,6 +665,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
 function EditRequestModal({ request, onSave, onClose }) {
   const [type, setType] = useState(request.type);
   const [reason, setReason] = useState(request.reason || "");
+  useEscape(onClose);
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
@@ -585,12 +698,13 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
   const [passcodeFor, setPasscodeFor] = useState(null);
   const [passcodeForDelete, setPasscodeForDelete] = useState(null);
   const [editingRequest, setEditingRequest] = useState(null);
+  useEscape(onClose);
   function handleSaveEdit(updated) { updateRequests(allRequests.map(r => r.id === updated.id ? updated : r)); setEditingRequest(null); }
   function handleDeleteAfterPasscode(r) { updateRequests(allRequests.filter(x => x.id !== r.id)); setPasscodeForDelete(null); if (showToast) showToast("Leave request deleted"); }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div>
             <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-hunter-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}{managerAuthed && <span className="text-[10px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
             <div className="text-xs text-slate-400 mt-0.5">{approvedCount}/{settings.maxSlotsPerDay} slots used</div>
@@ -620,7 +734,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                         </div>
                       </button>
                       {pending && <div className="text-xs text-hunter-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
-                      {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</div>}
+                      {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</div>}
                       {r.reason && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
                       <div className="text-[10px] text-slate-500 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
                       <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -683,9 +797,11 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
 }
 
 // ===================== Request Modal =====================
-function RequestModal({ members, updateMembers, requests, settings, lockedSet, managerAuthed, onClose, onSubmit, defaultDate }) {
+function RequestModal({ members, updateMembers, requests, settings, lockedSet, managerAuthed, me, onSwitchUser, onClose, onSubmit, defaultDate }) {
   const initialDate = defaultDate || firstUnlockedMonthStr();
-  const [memberId, setMemberId] = useState("");
+  const staffLocked = !managerAuthed && !!me;
+  const [memberId, setMemberId] = useState(staffLocked ? me.id : "");
+  useEscape(onClose);
   const [start, setStart] = useState(initialDate);
   const [end, setEnd] = useState(initialDate);
   const [bulkType, setBulkType] = useState("AL");
@@ -784,7 +900,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
     return (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
         <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
             <div className="font-semibold text-slate-800 flex items-center gap-2"><Clock size={16} className="text-hunter-500" />Manager Approval Needed</div>
             <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
@@ -808,19 +924,26 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-hunter-600" />New Leave Request</div>
           <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
           {members.length === 0 && <div className="text-sm text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-sm p-2">No team members yet. Add them in the Manager page first.</div>}
-          <div>
-            <label className="text-xs font-medium text-slate-500">Team member</label>
-            <select value={memberId} onChange={e => { setMemberId(e.target.value); setPasscodeVerified(false); }} className={cls}>
-              <option value="">Select team member</option>
-              {members.map(m => <option key={m.id} value={m.id}>{m.name}{m.isKeyholder ? " (Keyholder)" : ""}</option>)}
-            </select>
-          </div>
+          {staffLocked ? (
+            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-sm px-3 py-2">
+              <span className="text-sm text-slate-700">Requesting as <span className="font-semibold">{me.name}</span></span>
+              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
+            </div>
+          ) : (
+            <div>
+              <label className="text-xs font-medium text-slate-500">Team member</label>
+              <select value={memberId} onChange={e => { setMemberId(e.target.value); setPasscodeVerified(false); }} className={cls}>
+                <option value="">Select team member</option>
+                {members.map(m => <option key={m.id} value={m.id}>{m.name}{m.isKeyholder ? " (Keyholder)" : ""}</option>)}
+              </select>
+            </div>
+          )}
 
           {showPasscode && selectedMember && (
             <PasscodeModal member={selectedMember} members={members} updateMembers={updateMembers} onClose={() => setShowPasscode(false)} onVerified={() => { setPasscodeVerified(true); setShowPasscode(false); handleSubmit(true); }} />
@@ -887,7 +1010,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          <button onClick={() => handleSubmit()} disabled={members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={() => handleSubmit()} disabled={members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Submit Request</button>
         </div>
       </div>
     </div>
@@ -933,7 +1056,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
         {/* Tab row with fade-right scroll hint */}
         <div className="relative flex-1 min-w-0">
-          <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1 pr-8">
+          <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
@@ -944,10 +1067,8 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
               );
             })}
           </div>
-          {/* Fade edge hint for horizontal scroll */}
-          <div className="pointer-events-none absolute right-0 top-0 h-full w-8 bg-gradient-to-l from-slate-50 to-transparent" />
         </div>
-        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0"><LogOut size={14} />Log Out</button>
+        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
@@ -978,7 +1099,8 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   const [selAppr, setSelAppr] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   function approveSelected() { const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
-  function rejectSelected() { const n = selAppr.size; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`); }
+  function rejectSelected(reason) { const n = selAppr.size; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`); }
+  function rejectOne(id, reason) { updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected"); }
   function approveAll() { const n = pappr.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
@@ -999,21 +1121,25 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
           <p className="text-xs text-hunter-600 mb-2">These requests exceed the daily slot limit. Approve to add to calendar or reject to remove.</p>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <button onClick={approveSelected} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
-            <ConfirmButton label={`Reject Selected (${selAppr.size})`} confirmLabel="Yes, reject selected" disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onConfirm={rejectSelected} />
-            <button onClick={approveAll} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve All</button>
+            <RejectButton label={`Reject Selected (${selAppr.size})`} disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onReject={rejectSelected} />
+            <ConfirmButton label="Approve All" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1" onConfirm={approveAll} />
           </div>
           <div className="space-y-2">
             {pappr.map(r => {
-              const m = members.find(mm => mm.id === r.memberId); const ac = requests.filter(x => x.date === r.date && isApproved(x)).length; return (
+              const m = members.find(mm => mm.id === r.memberId);
+              const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x));
+              return (
                 <div key={r.id} className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                   <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
                   <div className="flex-1">
                     <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full font-medium ml-1" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span></div>
                     {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
-                    <div className="text-xs text-slate-400">{ac}/{settings.maxSlotsPerDay} approved on this day</div>
+                    <div className="text-xs text-slate-400">
+                      {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
+                    </div>
                   </div>
                   <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString() } : x))} />
+                  <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
                 </div>
               );
             })}
@@ -1028,7 +1154,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
             <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           </div>
         </div>
-        <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {opts[1].label}: {ds}.</div>
+        {ri === 1 && <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {rm.label}: {ds}.</div>}
         <div className="flex justify-end mb-2"><button onClick={exportXL} className="text-sm bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 font-medium flex items-center gap-1.5 min-h-[36px]"><Download size={14} />Export {rm.label} to Excel</button></div>
         <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-sm">
           {mr.length === 0 ? <div className="text-sm text-slate-400 text-center py-3">No requests yet for {rm.label}.</div> : (
