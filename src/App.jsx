@@ -261,8 +261,8 @@ export default function App() {
         {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
       </div>
 
-      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} showToast={showToast} />}
-      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
+      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} showToast={showToast} />}
+      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
       {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
       {/* Mobile-only FAB; desktop uses the toolbar button */}
@@ -686,8 +686,9 @@ function EditRequestModal({ request, onSave, onClose }) {
 }
 
 // ===================== Day Modal =====================
-function DayModal({ dateStr, requests, members, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, currentYear, onRequestLeave, managerAuthed, showToast }) {
+function DayModal({ dateStr, requests, members, labels, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, currentYear, onRequestLeave, managerAuthed, showToast }) {
   const dayRequests = requests.filter(r => r.date === dateStr);
+  const dayLabels = (labels || []).filter(l => l.date === dateStr);
   const approvedCount = dayRequests.filter(isApproved).length;
   const date = parseDateStr(dateStr);
   const niceDate = `${DAY_NAMES[(date.getDay() + 6) % 7]}, ${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
@@ -712,6 +713,17 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
           </div>
           <button onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
         </div>
+        {dayLabels.length > 0 && (
+          <div className="px-4 pt-3 space-y-1">
+            {dayLabels.map(l => (
+              <div key={l.id} className="flex items-center gap-2 text-sm rounded-sm px-2.5 py-1.5 border border-slate-100" style={{ backgroundColor: getLabelBg(l.text) }}>
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>
+                <span className="text-slate-700 font-medium">{l.text}</span>
+                <span className="text-[10px] text-slate-500 ml-auto shrink-0">{isPHLabel(l.text) ? "Public holiday" : "Event"}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {!selectedMember ? (
           <div className="p-4">
             <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
@@ -797,7 +809,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
 }
 
 // ===================== Request Modal =====================
-function RequestModal({ members, updateMembers, requests, settings, lockedSet, managerAuthed, me, onSwitchUser, onClose, onSubmit, defaultDate }) {
+function RequestModal({ members, updateMembers, requests, labels, settings, lockedSet, managerAuthed, me, onSwitchUser, onClose, onSubmit, defaultDate }) {
   const initialDate = defaultDate || firstUnlockedMonthStr();
   const staffLocked = !managerAuthed && !!me;
   const [memberId, setMemberId] = useState(staffLocked ? me.id : "");
@@ -994,9 +1006,17 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
                   const dLocked = isDateLocked(d, lockedSet);
                   const ac = requests.filter(r => r.date === d && isApproved(r)).length;
                   const willPend = !dLocked && ac >= settings.maxSlotsPerDay;
+                  const dLabels = (labels || []).filter(l => l.date === d);
                   return (
-                    <div key={d} className={`flex items-center justify-between px-3 py-1.5 ${dLocked ? "bg-slate-100" : willPend ? "bg-hunter-50/50" : ""}`}>
-                      <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-hunter-400" />}</span>
+                    <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : willPend ? "bg-hunter-50/50" : ""}`}>
+                      <div className="min-w-0">
+                        <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-hunter-400" />}</span>
+                        {dLabels.map(l => (
+                          <span key={l.id} className="flex items-center gap-1 text-[11px] text-slate-500 truncate">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>{l.text}
+                          </span>
+                        ))}
+                      </div>
                       <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
                         {LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                       </select>
