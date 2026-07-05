@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import * as XLSX from "xlsx";
 import {
   CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Users, FileSpreadsheet,
@@ -144,7 +144,7 @@ export default function App() {
   const [pwError, setPwError] = useState("");
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
-  function showToast(msg) { if (toastTimer.current) clearTimeout(toastTimer.current); setToast(msg); toastTimer.current = setTimeout(() => setToast(null), 3000); }
+  function showToast(msg, onUndo = null) { if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg, onUndo }); toastTimer.current = setTimeout(() => setToast(null), onUndo ? 5000 : 3000); }
 
   useEffect(() => {
     (async () => {
@@ -167,7 +167,7 @@ export default function App() {
   function updateSettings(next) { setSettings(next); saveSettings(next).catch(saveFail); }
 
   const currentYear = new Date().getFullYear();
-  const lockedSet = buildLockedSet(lockedRanges);
+  const lockedSet = useMemo(() => buildLockedSet(lockedRanges), [lockedRanges]);
 
   function alUsed(memberId, year = currentYear) {
     return requests.filter(r => r.memberId === memberId && r.type === "AL" && r.date.startsWith(String(year)) && isApproved(r)).length;
@@ -196,6 +196,7 @@ export default function App() {
   const totalAlerts = pendingApprovals;
   const anyModalOpen = selectedDay || showRequestModal || showWhoAmI;
 
+  const onDayClick = useCallback(d => setSelectedDay(d), []);
   const meMember = me ? members.find(m => m.id === me) : null;
   // Clear a stale device identity (member was removed)
   useEffect(() => {
@@ -257,7 +258,7 @@ export default function App() {
           </div>
         </div>
 
-        {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={d => setSelectedDay(d)} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
+        {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
         {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
       </div>
 
@@ -272,7 +273,10 @@ export default function App() {
         </button>
       )}
 
-      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] motion-safe:animate-[fadeIn_200ms_ease-out]">{toast}</div>}
+      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 motion-safe:animate-[fadeIn_200ms_ease-out]">
+        <span>{toast.msg}</span>
+        {toast.onUndo && <button onClick={() => { toast.onUndo(); setToast(null); }} className="font-semibold text-hunter-300 hover:text-white underline underline-offset-2">Undo</button>}
+      </div>}
     </div>
   );
 }
@@ -300,9 +304,22 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     }
   }
 
+  // Index requests + labels by date once, so the ~84 calendar cells don't each
+  // scan the whole array on every render (toast auto-clear alone re-renders often).
+  const requestsByDate = useMemo(() => {
+    const map = new Map();
+    for (const r of requests) { const a = map.get(r.date); if (a) a.push(r); else map.set(r.date, [r]); }
+    return map;
+  }, [requests]);
+  const labelsByDate = useMemo(() => {
+    const map = new Map();
+    for (const l of labels) { const a = map.get(l.date); if (a) a.push(l); else map.set(l.date, [l]); }
+    return map;
+  }, [labels]);
+
   // Leave balance summary
   const currentYear = new Date().getFullYear();
-  const h2Members = members.map(m => {
+  const h2Members = useMemo(() => members.map(m => {
     const alTotal = m.alBalance || 0;
     const h1Used = requests.filter(r =>
       r.memberId === m.id && r.type === "AL" && isApproved(r) &&
@@ -323,7 +340,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     const cclUsedN = requests.filter(r => r.memberId === m.id && r.type === "CCL" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
     const cclLeft = Math.max(cclTotal - cclUsedN, 0);
     return { ...m, alTotal, h1Used, h2Target, h2Used, h2Remaining, alLeft, warn, phTotal, phUsedN, phLeft, cclTotal, cclUsedN, cclLeft };
-  }).sort((a, b) => b.h2Remaining - a.h2Remaining || b.alLeft - a.alLeft);
+  }).sort((a, b) => b.h2Remaining - a.h2Remaining || b.alLeft - a.alLeft), [members, requests, currentYear]);
 
   const warnCount = h2Members.filter(m => m.warn).length;
 
@@ -366,13 +383,13 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           </div>
           {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
           <div key={`${months[mobileIdx]?.year}-${months[mobileIdx]?.month}`} className="motion-safe:animate-[fadeIn_200ms_ease-out]">
-            {months[mobileIdx] && <MonthGrid year={months[mobileIdx].year} month={months[mobileIdx].month} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} />}
+            {months[mobileIdx] && <MonthGrid year={months[mobileIdx].year} month={months[mobileIdx].month} requestsByDate={requestsByDate} members={members} settings={settings} labelsByDate={labelsByDate} lockedSet={lockedSet} onDayClick={onDayClick} />}
           </div>
         </div>
 
         {/* Desktop 2-column view */}
         <div className="hidden sm:grid gap-4 grid-cols-2">
-          {months.map(m => <MonthGrid key={`${m.year}-${m.month}`} year={m.year} month={m.month} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} />)}
+          {months.map(m => <MonthGrid key={`${m.year}-${m.month}`} year={m.year} month={m.month} requestsByDate={requestsByDate} members={members} settings={settings} labelsByDate={labelsByDate} lockedSet={lockedSet} onDayClick={onDayClick} />)}
         </div>
       </div>
 
@@ -481,7 +498,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   );
 }
 
-function MonthGrid({ year, month, requests, members, settings, labels, lockedSet, onDayClick }) {
+const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members, settings, labelsByDate, lockedSet, onDayClick }) {
   const weeks = getMonthGrid(year, month);
   const today = todayStr();
   const monthLocked = isMonthLocked(year, month);
@@ -497,13 +514,13 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
         {weeks.flat().map((date, idx) => {
           const dateStr = toDateStr(date);
           const inMonth = date.getMonth() === month;
-          const allDayReqs = requests.filter(r => r.date === dateStr);
+          const allDayReqs = requestsByDate.get(dateStr) || [];
           const approvedReqs = allDayReqs.filter(isApproved);
           const pendingCount = allDayReqs.filter(r => r.status === "pending").length;
           const used = approvedReqs.length;
           const max = settings.maxSlotsPerDay;
           const isToday = dateStr === today;
-          const dayLabels = labels.filter(l => l.date === dateStr);
+          const dayLabels = labelsByDate.get(dateStr) || [];
           const cellLocked = isDateLocked(dateStr, lockedSet);
           const hasAnyLabel = dayLabels.length > 0;
           const isFull = used >= max;
@@ -576,12 +593,14 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
       </div>
     </div>
   );
-}
+});
 
 // ===================== Who Am I (device identity) =====================
 function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
   const [verifying, setVerifying] = useState(null);
+  const [q, setQ] = useState("");
   useEscape(onClose);
+  const shown = q.trim() ? members.filter(m => m.name.toLowerCase().includes(q.trim().toLowerCase())) : members;
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
@@ -591,8 +610,9 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
         </div>
         <div className="p-4">
           <p className="text-xs text-slate-500 mb-3">Pick your name — leave requests on this device will be made as you. Names with a lock need their passcode.</p>
+          {members.length > 6 && <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="Search your name…" className="w-full mb-2 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />}
           <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
-            {members.map(m => (
+            {shown.map(m => (
               <button key={m.id} onClick={() => m.passcode ? setVerifying(m) : onPick(m.id)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-sm border text-sm text-left transition ${m.id === current ? "border-hunter-400 bg-hunter-50 font-semibold text-hunter-800" : "border-slate-100 text-slate-700 hover:border-hunter-200 hover:bg-hunter-50/40"}`}>
                 <span className="flex items-center gap-1.5">{m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
@@ -600,6 +620,7 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
               </button>
             ))}
             {members.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No team members yet.</div>}
+            {members.length > 0 && shown.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No name matches "{q}".</div>}
           </div>
           <button onClick={onClose} className="w-full text-xs text-slate-400 mt-3">Skip for now</button>
         </div>
@@ -1054,7 +1075,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
   if (!authed) return (
     <div className="max-w-sm mx-auto mt-10">
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-gradient-to-r from-hunter-900 via-hunter-800 to-slate-800 p-4 flex items-center gap-3">
+        <div className="bg-hunter-900 p-4 flex items-center gap-3">
           <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
           <div>
             <div className="font-semibold text-white tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Manager Login</div>
@@ -1118,10 +1139,10 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   const pappr = requests.filter(r => r.status === "pending");
   const [selAppr, setSelAppr] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
-  function approveSelected() { const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
-  function rejectSelected(reason) { const n = selAppr.size; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`); }
-  function rejectOne(id, reason) { updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected"); }
-  function approveAll() { const n = pappr.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
+  function approveSelected() { const prev = requests; const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }
+  function rejectSelected(reason) { const prev = requests; const n = selAppr.size; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`, () => updateRequests(prev)); }
+  function rejectOne(id, reason) { const prev = requests; updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected", () => updateRequests(prev)); }
+  function approveAll() { const prev = requests; const n = pappr.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
@@ -1216,7 +1237,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
   function updateCclBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
-  function removeMember(id) { updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); }
+  function removeMember(id) { const pm = members, pr = requests; const name = members.find(m => m.id === id)?.name || "Member"; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); if (showToast) showToast(`${name} removed`, () => { updateMembers(pm); updateRequests(pr); }); }
   const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
   return (
     <div>

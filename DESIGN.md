@@ -17,15 +17,14 @@
 - **Display/Hero:** Bebas Neue — condensed, industrial signage feel. Used for headers, nav tabs, buttons.
 - **Body:** Montserrat — geometric sans, clear at small sizes. Used for labels, descriptions, form inputs.
 - **UI/Labels:** Montserrat 600 weight
-- **Data/Tables:** Geist Mono (tabular-nums) — aligned slot counters, balances, timestamps
-- **Loading:** Google Fonts (`Bebas Neue`, `Montserrat:wght@400;500;600;700`, `Geist Mono:wght@400;500`)
+- **Data/Tables:** Montserrat (tabular figures) — slot counters, balances, timestamps. (Geist Mono was specced originally but never shipped; the app uses Montserrat throughout for body + data.)
+- **Loading:** Google Fonts (`Bebas Neue`, `Montserrat:wght@400;500;600;700`)
 - **Scale:** Fixed rem, not fluid. Tight 1.125-1.2 ratio.
   - Display: 40-56px (Bebas Neue)
   - H2: 24-28px (Bebas Neue)
   - Body: 14px (Montserrat)
   - Label: 12px 600wt uppercase (Montserrat)
   - Small/timestamp: 10-11px (Montserrat)
-  - Data: 13px (Geist Mono)
 
 ## Color
 - **Approach:** Restrained — hunter green primary for authority, neutrals with green tint
@@ -41,8 +40,7 @@
 - **Border:** #D4DDD6 — card borders, dividers
 - **Leave type colors (Customer.io-inspired accent palette):**
   - Shift A: #354d51 (Slate Ink) — cool neutral, white text
-  - Shift B: #437278 (Patina Teal) — mid teal, white text
-  - Shift C: #4f6466 (Dove) — warm gray, white text
+  - Shift C: #7A6248 (Umber) — warm brown, white text (distinct from A at a glance; Shift B was retired)
   - OFF (Day Off): #a1c2c6 (Sea Mist) — light teal, dark text (#00262b)
   - AL (Annual Leave): #006af2 (Signal Blue) — white text
   - PH (Public Holiday): #5fad56 (Sage Green) — white text
@@ -70,12 +68,14 @@
 - **Principle:** "Quiet until needed" — hover states and focus rings are the only motion day-to-day.
 
 ## Components
-- **Buttons:** Bebas Neue display font, letter-spacing 0.06em. Primary (hunter-600 bg), secondary (border only), danger (red border), ghost (text only).
-- **Inputs:** Montserrat 13px, 1px border, 8px radius, hunter-600 focus ring.
-- **Cards/Panels:** White surface, 1px slate border, 12px radius, no shadow beyond subtle sm.
+All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/tags are fully rounded.
+- **Buttons:** Bebas Neue display font, letter-spacing 0.06em. Primary (hunter-700 bg), secondary (border only), danger (red border), ghost (text only). 2px radius.
+- **Inputs:** Montserrat 14px, 1px border, 2px radius, hunter focus ring (#4E9A58, in index.css).
+- **Cards/Panels:** White surface, 1px slate border, 2px radius, subtle `shadow-sm` only.
 - **Chips:** Leave type color bg, white text, pill radius, 10-11px Montserrat bold.
-- **Modals:** Fixed overlay, white surface, 16px radius, backdrop blur.
-- **Toast:** Slate-800 bg, white text, 8px radius, fixed bottom-center, 3s auto-dismiss.
+- **Modals:** Fixed overlay, white surface, 2px radius, plain `bg-black/40` scrim (no backdrop blur), Esc + backdrop-click to close.
+- **Toast:** Slate-800 bg, white text, 2px radius, fixed bottom-center. 3s auto-dismiss, or 5s with an inline Undo action for reversible bulk/destructive commits.
+- **Calendar label markers:** PH labels use the goldenrod accent (#B8860B); event labels use #4F7396. Distinct from leave-type chips.
 
 ## Design Principles
 1. **The calendar is the hero.** All other UI serves the 2-month grid.
