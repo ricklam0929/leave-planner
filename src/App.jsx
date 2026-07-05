@@ -9,8 +9,7 @@ import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClie
 
 const LEAVE_TYPES = {
   A:   { label: "A",   full: "Shift A",           bg: "#354d51", ink: "#fff" },
-  B:   { label: "B",   full: "Shift B",           bg: "#437278", ink: "#fff" },
-  C:   { label: "C",   full: "Shift C",           bg: "#4f6466", ink: "#fff" },
+  C:   { label: "C",   full: "Shift C",           bg: "#7A6248", ink: "#fff" },
   OFF: { label: "OFF", full: "Day Off",            bg: "#a1c2c6", ink: "#00262b" },
   AL:  { label: "AL",  full: "Annual Leave",       bg: "#006af2", ink: "#fff" },
   PH:  { label: "PH",  full: "Public Holiday",     bg: "#5fad56", ink: "#fff" },
@@ -22,7 +21,7 @@ const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 const NUM_MONTHS = 2;
 const LOCK_DAY = 18;
 const REPORT_DAY = 15;
-const PH_LABEL_COLOR = "#6366F1";
+const PH_LABEL_COLOR = "#B8860B";
 const EVENT_LABEL_COLOR = "#4F7396";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -32,15 +31,18 @@ function pad(n) { return String(n).padStart(2, "0"); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function parseDateStr(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
 function todayStr() { return toDateStr(new Date()); }
-function firstOfNextMonthStr() {
-  const d = new Date(); let m = d.getMonth() + 1, y = d.getFullYear();
-  if (m > 11) { m = 0; y += 1; } return `${y}-${pad(m + 1)}-01`;
+function firstUnlockedMonthStr() {
+  // From the LOCK_DAY the next month is auto-locked too, so skip to the one after
+  const t = new Date();
+  const add = t.getDate() >= LOCK_DAY ? 2 : 1;
+  return toDateStr(new Date(t.getFullYear(), t.getMonth() + add, 1));
 }
 function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (isNaN(d.getTime())) return iso; return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0,3)}`; }
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
-function getLabelBg(text) { return isPHLabel(text) ? "rgba(99,102,241,0.08)" : "rgba(79,115,150,0.08)"; }
+function getLabelInk(text) { return isPHLabel(text) ? "#2B2000" : "#fff"; }
+function getLabelBg(text) { return isPHLabel(text) ? "rgba(184,134,11,0.08)" : "rgba(79,115,150,0.08)"; }
 
 
 function getMonthGrid(year, month) {
@@ -82,7 +84,7 @@ function buildLockedSet(ranges) {
       dateRangeArr(r.start, r.end).forEach(d => set.add(d));
   }); return set;
 }
-function isApproved(r) { return r.status !== "pending"; }
+function isApproved(r) { return r.status !== "pending" && r.status !== "rejected"; }
 
 function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, confirm", disabled = false }) {
   const [c, setC] = useState(false);
@@ -216,11 +218,11 @@ export default function App() {
       {view === "calendar" && !anyModalOpen && (
         <button onClick={() => {
           const bm = baseMonth;
-          const defaultStart = `${bm.year}-${pad(bm.month + 1)}-01`;
+          const defaultStart = isMonthLocked(bm.year, bm.month) ? firstUnlockedMonthStr() : `${bm.year}-${pad(bm.month + 1)}-01`;
           setRequestDefaultDate(defaultStart);
           setShowRequestModal(true);
-        }} className="fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 hover:scale-105 active:scale-95 text-white rounded-full shadow-lg hover:shadow-xl px-5 py-3 font-semibold text-sm tracking-wide transition-all flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-          <Plus size={18} /> Request Leave
+        }} aria-label="Request Leave" className="fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 hover:scale-105 active:scale-95 text-white rounded-full shadow-lg hover:shadow-xl p-3.5 sm:px-5 sm:py-3 font-semibold text-sm tracking-wide transition-all flex items-center gap-2" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+          <Plus size={18} /><span className="hidden sm:inline">Request Leave</span>
         </button>
       )}
 
@@ -290,8 +292,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: "#6366F1" }}></span> public holiday</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: "#4F7396" }}></span> event</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: PH_LABEL_COLOR }}></span> public holiday</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: EVENT_LABEL_COLOR }}></span> event</span>
           <span className="flex items-center gap-1"><Clock size={12} className="text-hunter-400" /> pending approval</span>
         </div>
       </div>
@@ -304,6 +306,12 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       >
         {/* Mobile single-column view */}
         <div className="block sm:hidden">
+          {/* Sticky legend — always visible while scrolling the calendar */}
+          <div className="sticky top-0 z-20 -mx-3 px-3 py-1.5 bg-hunter-50 border-b border-hunter-100 flex flex-wrap gap-1 mb-2">
+            {LEAVE_KEYS.map(k => (
+              <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k}</span>
+            ))}
+          </div>
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
             <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
@@ -333,9 +341,9 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           ))}
           <span className="text-xs text-slate-400 ml-auto">0/2 on calendar = slots used / max per day (set in Settings)</span>
         </div>
-        <div className="sm:hidden flex items-center gap-1 px-1">
+        <div className="sm:hidden flex items-center gap-1 px-1 flex-wrap">
           {LEAVE_KEYS.map(k => (
-            <span key={k} title={`${k} — ${LEAVE_TYPES[k].full}`} className="w-3 h-3 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
+            <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k} {LEAVE_TYPES[k].full}</span>
           ))}
         </div>
       </div>
@@ -359,7 +367,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           {h2Members.map(m => (
             <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-hunter-50/50" : ""}`}>
               {/* Warning indicator */}
-              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#6366F1" : m.alLeft === 0 ? "#818CF8" : "#CBD5E1" }}></div>
+              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#3E7045" : m.alLeft === 0 ? "#94A3B8" : "#CBD5E1" }}></div>
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
@@ -411,7 +419,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
           const inMonth = date.getMonth() === month;
           const allDayReqs = requests.filter(r => r.date === dateStr);
           const approvedReqs = allDayReqs.filter(isApproved);
-          const pendingCount = allDayReqs.length - approvedReqs.length;
+          const pendingCount = allDayReqs.filter(r => r.status === "pending").length;
           const used = approvedReqs.length;
           const max = settings.maxSlotsPerDay;
           const isToday = dateStr === today;
@@ -451,7 +459,7 @@ function MonthGrid({ year, month, requests, members, settings, labels, lockedSet
               {dayLabels.length > 0 && (
                 <div className="flex flex-col gap-0.5">
                   {dayLabels.map(l => (
-                    <div key={l.id} className="text-[10px] px-1 rounded truncate font-medium text-white" style={{ backgroundColor: getLabelColor(l.text) }}>{l.text}</div>
+                    <div key={l.id} className="text-[10px] px-1 rounded truncate font-medium" style={{ backgroundColor: getLabelColor(l.text), color: getLabelInk(l.text) }}>{l.text}</div>
                   ))}
                 </div>
               )}
@@ -600,8 +608,9 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                 {dayRequests.map(r => {
                   const member = members.find(m => m.id === r.memberId);
                   const pending = r.status === "pending";
+                  const rejected = r.status === "rejected";
                   return (
-                    <div key={r.id} className={`flex flex-col p-2.5 rounded-sm border transition ${pending ? "border-hunter-200 border-dashed bg-hunter-50/50" : "border-slate-100 hover:border-slate-200"}`}>
+                    <div key={r.id} className={`flex flex-col p-2.5 rounded-sm border transition ${pending ? "border-hunter-200 border-dashed bg-hunter-50/50" : rejected ? "border-slate-100 bg-slate-50 opacity-70" : "border-slate-100 hover:border-slate-200"}`}>
                       {/* Clickable row with chevron hint */}
                       <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
                         <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
@@ -611,6 +620,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                         </div>
                       </button>
                       {pending && <div className="text-xs text-hunter-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
+                      {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</div>}
                       {r.reason && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
                       <div className="text-[10px] text-slate-500 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
                       <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -654,6 +664,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
                 <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1 gap-2">
                   <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
+                  {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
                   <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
                   {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap">{r.updatedAt ? `✎ ${fmtTs(r.updatedAt)}` : fmtTs(r.createdAt)}</span>}
@@ -673,7 +684,7 @@ function DayModal({ dateStr, requests, members, settings, updateRequests, update
 
 // ===================== Request Modal =====================
 function RequestModal({ members, updateMembers, requests, settings, lockedSet, managerAuthed, onClose, onSubmit, defaultDate }) {
-  const initialDate = defaultDate || firstOfNextMonthStr();
+  const initialDate = defaultDate || firstUnlockedMonthStr();
   const [memberId, setMemberId] = useState("");
   const [start, setStart] = useState(initialDate);
   const [end, setEnd] = useState(initialDate);
@@ -684,6 +695,8 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
   const [step, setStep] = useState(1);
   const [pendingEntries, setPendingEntries] = useState(null);
   const [passcodeVerified, setPasscodeVerified] = useState(false);
+  const [showPasscode, setShowPasscode] = useState(false);
+  const minDate = managerAuthed ? undefined : firstUnlockedMonthStr();
 
   const thisYear = new Date().getFullYear();
   const selectedMember = members.find(m => m.id === memberId);
@@ -707,7 +720,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
     return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, createdAt: new Date().toISOString() }));
   }
 
-  function handleSubmit() {
+  function handleSubmit(passcodeOk = false) {
     setError("");
     if (!memberId) { setError("Please select a team member."); return; }
     if (range.length === 0) { setError("End date must be on or after start date."); return; }
@@ -716,7 +729,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
       if (lockedDates.length) { const shown = lockedDates.slice(0, 3).map(fmtDate).join(", "); const extra = lockedDates.length > 3 ? ` and ${lockedDates.length - 3} more` : ""; setError(`These dates are locked: ${shown}${extra}.`); return; }
     }
     const entries = range.map(d => ({ date: d, type: getType(d), reason: reason.trim() }));
-    const existingDates = new Set(requests.filter(r => r.memberId === memberId).map(r => r.date));
+    const existingDates = new Set(requests.filter(r => r.memberId === memberId && r.status !== "rejected").map(r => r.date));
     const dupes = entries.filter(e => existingDates.has(e.date)).map(e => e.date);
     if (dupes.length) { const shown = dupes.slice(0, 3).map(fmtDate).join(", "); const extra = dupes.length > 3 ? ` and ${dupes.length - 3} more` : ""; setError(`This member already has leave on: ${shown}${extra}.`); return; }
 
@@ -752,6 +765,9 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
         if (overlap.length >= 2) { setError(`Keyholder conflict with ${kh.name}: ${overlap.join(", ")}.`); return; }
       }
     }
+
+    // All checks passed — verify identity only now, at the point of commitment
+    if (!managerAuthed && !passcodeVerified && !passcodeOk) { setShowPasscode(true); return; }
 
     const finalEntries = entries.map(e => {
       const ac = requests.filter(r => r.date === e.date && isApproved(r)).length;
@@ -806,11 +822,11 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
             </select>
           </div>
 
-          {memberId && selectedMember && !passcodeVerified && !managerAuthed && (
-            <PasscodeModal member={selectedMember} members={members} updateMembers={updateMembers} onClose={() => { setMemberId(""); }} onVerified={() => setPasscodeVerified(true)} />
+          {showPasscode && selectedMember && (
+            <PasscodeModal member={selectedMember} members={members} updateMembers={updateMembers} onClose={() => setShowPasscode(false)} onVerified={() => { setPasscodeVerified(true); setShowPasscode(false); handleSubmit(true); }} />
           )}
 
-          {memberId && selectedMember && (passcodeVerified || managerAuthed) && (
+          {memberId && selectedMember && (
             <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
@@ -837,8 +853,8 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} className={cls} /></div>
-            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={start} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} min={minDate} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={minDate && minDate > start ? minDate : start} className={cls} /></div>
           </div>
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
@@ -871,7 +887,7 @@ function RequestModal({ members, updateMembers, requests, settings, lockedSet, m
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          <button onClick={handleSubmit} disabled={members.length === 0 || start > end || (memberId && !passcodeVerified && !managerAuthed)} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
+          <button onClick={() => handleSubmit()} disabled={members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold">Submit Request</button>
         </div>
       </div>
     </div>
@@ -962,12 +978,12 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   const [selAppr, setSelAppr] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   function approveSelected() { const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
-  function rejectSelected() { const n = selAppr.size; updateRequests(requests.filter(r => !selAppr.has(r.id))); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`); }
+  function rejectSelected() { const n = selAppr.size; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`); }
   function approveAll() { const n = pappr.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
-    const rows = mr.map(r => { const m = members.find(mm => mm.id === r.memberId); return { Date: r.date, Member: m ? m.name : "Unknown", Type: r.type, Reason: r.reason || "", Status: r.status === "pending" ? "Pending approval" : "Approved" }; });
+    const rows = mr.map(r => { const m = members.find(mm => mm.id === r.memberId); return { Date: r.date, Member: m ? m.name : "Unknown", Type: r.type, Reason: r.reason || "", Status: r.status === "pending" ? "Pending approval" : r.status === "rejected" ? "Rejected" : "Approved" }; });
     const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Date: "", Member: "", Type: "", Reason: "", Status: "" }]);
     ws["!cols"] = [{ wch: 12 }, { wch: 20 }, { wch: 8 }, { wch: 30 }, { wch: 16 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Report");
@@ -997,7 +1013,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     <div className="text-xs text-slate-400">{ac}/{settings.maxSlotsPerDay} approved on this day</div>
                   </div>
                   <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+                  <ConfirmButton label="Reject" confirmLabel="Yes, reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onConfirm={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString() } : x))} />
                 </div>
               );
             })}
@@ -1023,6 +1039,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                     <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
+                    {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                     {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
                     <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
                   </div>
@@ -1144,7 +1161,7 @@ function LabelsPanel({ labels, updateLabels, members, updateMembers }) {
         <div className="flex-1 min-w-[160px]">
           <label className="text-xs font-medium text-slate-500">Label text</label>
           <input value={labelText} onChange={e => setLabelText(e.target.value)} placeholder='e.g. "PH - Christmas Day" or "Stocktake"' className={cls} />
-          {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 text-white font-medium" style={{ backgroundColor: getLabelColor(labelText) }}>{isph ? "🏖 Public Holiday label" : "📅 Event label"}</div>}
+          {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 font-medium" style={{ backgroundColor: getLabelColor(labelText), color: getLabelInk(labelText) }}>{isph ? "Public Holiday label" : "Event label"}</div>}
         </div>
         <button onClick={addLabel} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
       </div>
@@ -1265,6 +1282,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
               <span className="text-slate-500 whitespace-nowrap w-20 shrink-0">{fmtDate(r.date)}</span>
               <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
+              {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected</span>}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
               {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? ` · ✎ ${fmtTs(r.updatedAt)}` : ""}</span>}
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
