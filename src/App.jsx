@@ -102,10 +102,13 @@ function RejectButton({ onReject, label = "Reject", className = "", disabled = f
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   if (open) return (
-    <span className="inline-flex items-center gap-1 flex-wrap" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
-      <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason (optional)" maxLength={120} autoFocus className="text-xs border border-slate-200 rounded-sm px-2 py-1 w-36 focus:outline-none focus:ring-2 focus:ring-hunter-200" />
-      <button onClick={() => { onReject(reason.trim()); setOpen(false); setReason(""); }} className="text-xs px-2 py-1 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">Reject</button>
-      <button onClick={() => { setOpen(false); setReason(""); }} className="text-xs px-2 py-1 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
+    <span className="inline-flex items-center gap-1.5 flex-wrap" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
+      <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason (optional)" maxLength={120} autoFocus className="text-xs border border-slate-200 rounded-sm px-2 py-1.5 w-56 focus:outline-none focus:ring-2 focus:ring-hunter-200" />
+      {["Coverage needed", "Blackout period", "Overlaps keyholder"].map(qp => (
+        <button key={qp} onClick={() => setReason(qp)} className="text-[11px] px-2 py-1 rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50">{qp}</button>
+      ))}
+      <button onClick={() => { onReject(reason.trim()); setOpen(false); setReason(""); }} className="text-xs px-3 py-1.5 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">Reject</button>
+      <button onClick={() => { setOpen(false); setReason(""); }} className="text-xs px-2 py-1.5 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
     </span>
   );
   return <button onClick={() => setOpen(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
@@ -566,10 +569,9 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                 {approvedReqs.slice(0, 5).map(r => {
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
-                  const shortName = name.length > 13 ? name.slice(0, 12) + "…" : name;
                   return (
-                    <div key={r.id} className="text-[10px] px-1.5 py-0.5 rounded font-medium truncate" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
-                      {shortName}
+                    <div key={r.id} title={name} className="text-[10px] leading-tight px-1.5 py-0.5 rounded font-medium break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
+                      {name.length > 15 ? name.slice(0, 14) + "…" : name}
                     </div>
                   );
                 })}
@@ -691,7 +693,7 @@ function EditRequestModal({ request, onSave, onClose }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit — {request.date}</div>
+          <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit — {fmtDate(request.date)}</div>
           <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
@@ -1031,7 +1033,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   return (
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : willPend ? "bg-hunter-50/50" : ""}`}>
                       <div className="min-w-0">
-                        <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {d}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-hunter-400" />}</span>
+                        <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-hunter-400" />}</span>
                         {dLabels.map(l => (
                           <span key={l.id} className="flex items-center gap-1 text-[11px] text-slate-500 truncate">
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>{l.text}
