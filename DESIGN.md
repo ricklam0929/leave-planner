@@ -38,15 +38,15 @@
 - **Ink Muted:** #5A6B5E — secondary text, labels
 - **Ink Faint:** #8A9A8E — timestamps, placeholders
 - **Border:** #D4DDD6 — card borders, dividers
-- **Leave type colors (Customer.io-inspired accent palette):**
-  - Shift A: #354d51 (Slate Ink) — cool neutral, white text
-  - Shift C: #7A6248 (Umber) — warm brown, white text (distinct from A at a glance; Shift B was retired)
-  - OFF (Day Off): #a1c2c6 (Sea Mist) — light teal, dark text (#00262b)
-  - AL (Annual Leave): #006af2 (Signal Blue) — white text
-  - PH (Public Holiday): #5fad56 (Sage Green) — white text
-  - BL (Birthday Leave): #ffd581 (Honey Gold) — dark text (#00262b)
-  - CCL (Child Care Leave): #c88abb (Orchid Mauve) — white text
-  - RO (Time in-lieu Off): #FE6F61 (Coral Red) — white text
+- **Leave type colors — muted "ink" register, cohesive with the brand:** all 8 pulled into the same low-chroma, deep-toned family instead of mixing vivid signal colors (old #006af2 blue, #FE6F61 coral) next to muted ones. None sit on the brand's own hunter hue, so a leave-type chip never reads as UI chrome. Every pair verified ≥4.5:1 contrast.
+  - Shift A: #3B5257 (muted slate-teal) — white text (Shift B was retired)
+  - Shift C: #6B5A42 (muted umber) — white text
+  - OFF (Day Off): #B7C9BE (pale muted sage) — dark text (#1F2E27)
+  - AL (Annual Leave): #3D6B85 (muted steel blue) — white text
+  - PH (Public Holiday): #5C6A3F (muted olive) — white text
+  - BL (Birthday Leave): #B68A3D (muted gold) — dark text (#241A06)
+  - CCL (Child Care Leave): #8C5F76 (muted plum) — white text
+  - RO (Time in-lieu Off): #A24B3D (muted terracotta) — white text
 - **Semantic:** success #16A34A, warning #D97706, error #DC2626, info #2563EB
 - **Dark mode:** Not currently implemented. Strategy: flip to bright green on near-black with green-tinted surfaces.
 

@@ -7,15 +7,19 @@ import {
 } from "lucide-react";
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
+// Muted, ink-toned register (all pulled to the same low-chroma family as the
+// hunter brand color) instead of the old mix of vivid signal-blue/gold/coral
+// next to muted slate/umber — cohesive as a set, but no hue sits on the
+// brand's own hunter-green so a leave-type chip never reads as UI chrome.
 const LEAVE_TYPES = {
-  A:   { label: "A",   full: "Shift A",           bg: "#354d51", ink: "#fff" },
-  C:   { label: "C",   full: "Shift C",           bg: "#7A6248", ink: "#fff" },
-  OFF: { label: "OFF", full: "Day Off",            bg: "#a1c2c6", ink: "#00262b" },
-  AL:  { label: "AL",  full: "Annual Leave",       bg: "#006af2", ink: "#fff" },
-  PH:  { label: "PH",  full: "Public Holiday",     bg: "#5fad56", ink: "#fff" },
-  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#ffd581", ink: "#00262b" },
-  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#c88abb", ink: "#fff" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#FE6F61", ink: "#fff" },
+  A:   { label: "A",   full: "Shift A",           bg: "#3B5257", ink: "#fff" },
+  C:   { label: "C",   full: "Shift C",           bg: "#6B5A42", ink: "#fff" },
+  OFF: { label: "OFF", full: "Day Off",            bg: "#B7C9BE", ink: "#1F2E27" },
+  AL:  { label: "AL",  full: "Annual Leave",       bg: "#3D6B85", ink: "#fff" },
+  PH:  { label: "PH",  full: "Public Holiday",     bg: "#5C6A3F", ink: "#fff" },
+  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#B68A3D", ink: "#241A06" },
+  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#8C5F76", ink: "#fff" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#A24B3D", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 // Shift codes represent presence (working a shift), not absence — they never
@@ -318,10 +322,19 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
 
   const [page, setPage] = useState(0);
   const pageCount = pages.length;
+  const touchStartX = useRef(null);
 
   useEffect(() => { setPage(0); }, [pageCount]);
 
   function goTo(i) { setPage(((i % pageCount) + pageCount) % pageCount); }
+  function handleTouchStart(e) { touchStartX.current = e.touches[0].clientX; }
+  function handleTouchEnd(e) {
+    if (touchStartX.current === null || pageCount <= 1) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(dx) < 40) return;
+    goTo(dx < 0 ? page + 1 : page - 1);
+  }
 
   const shown = pages[page] || [];
 
@@ -342,7 +355,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
       {mine.length === 0 ? (
         <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
       ) : (
-        <div key={page} className="divide-y divide-slate-50">
+        <div key={page} className="divide-y divide-slate-50 touch-pan-y" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
           {shown.map((r, i) => (
             <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 160}ms forwards` }}>
               <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
