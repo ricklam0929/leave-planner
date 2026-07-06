@@ -4,7 +4,6 @@ import {
   CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Users, FileSpreadsheet,
   Tag, Lock, Settings as SettingsIcon, ClipboardList, Pencil, Trash2, Key,
   Download, AlertTriangle, ShieldAlert, Unlock, Clock, CheckCircle2, LogOut, ChevronRight as ChevronRightSm,
-  Pause, Play,
 } from "lucide-react";
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
@@ -300,10 +299,11 @@ export default function App() {
   );
 }
 
-// ===================== Your Requests (auto-rotating status strip) =====================
+// ===================== Your Requests (manual, user-paced status strip) =====================
+// No autoplay: motion here is a direct response to a click (prev/next/dot),
+// never an ambient timer — that's the fix for the carousel losing a reader's
+// place mid-scan, and it matches the app's "quiet until needed" motion rule.
 const REQUESTS_PAGE_SIZE = 3;
-const REQUESTS_ROTATE_MS = 2600;
-const REQUESTS_TRANSITION_MS = 180;
 
 function YourRequestsCard({ meMember, requests, onSwitchUser }) {
   const today = todayStr();
@@ -317,39 +317,24 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
   for (let i = 0; i < mine.length; i += REQUESTS_PAGE_SIZE) pages.push(mine.slice(i, i + REQUESTS_PAGE_SIZE));
 
   const [page, setPage] = useState(0);
-  const [exiting, setExiting] = useState(false);
-  const [userPaused, setUserPaused] = useState(false);
-  const [hoverPaused, setHoverPaused] = useState(false);
-  const paused = userPaused || hoverPaused;
   const pageCount = pages.length;
 
   useEffect(() => { setPage(0); }, [pageCount]);
 
-  useEffect(() => {
-    if (paused || pageCount <= 1) return;
-    let exitTimer;
-    const id = setInterval(() => {
-      setExiting(true);
-      exitTimer = setTimeout(() => { setPage(p => (p + 1) % pageCount); setExiting(false); }, REQUESTS_TRANSITION_MS);
-    }, REQUESTS_ROTATE_MS);
-    return () => { clearInterval(id); clearTimeout(exitTimer); };
-  }, [paused, pageCount]);
+  function goTo(i) { setPage(((i % pageCount) + pageCount) % pageCount); }
 
   const shown = pages[page] || [];
 
   return (
-    <div
-      className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden"
-      onMouseEnter={() => setHoverPaused(true)}
-      onMouseLeave={() => setHoverPaused(false)}
-    >
-      <div className="px-4 py-2.5 bg-hunter-50 border-b border-hunter-100 flex items-center justify-between">
+    <div className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
+      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
         <SectionLabel icon={ClipboardList}>Your requests — {meMember.name}</SectionLabel>
         <div className="flex items-center gap-2">
           {pageCount > 1 && (
-            <button onClick={() => setUserPaused(p => !p)} aria-label={userPaused ? "Resume auto-advance" : "Pause auto-advance"} className="text-slate-400 hover:text-slate-600 p-0.5">
-              {userPaused ? <Play size={13} /> : <Pause size={13} />}
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button onClick={() => goTo(page - 1)} aria-label="Previous requests" className="text-slate-400 hover:text-slate-600 p-0.5"><ChevronLeft size={14} /></button>
+              <button onClick={() => goTo(page + 1)} aria-label="Next requests" className="text-slate-400 hover:text-slate-600 p-0.5"><ChevronRight size={14} /></button>
+            </div>
           )}
           <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
         </div>
@@ -357,9 +342,9 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
       {mine.length === 0 ? (
         <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
       ) : (
-        <div key={page} className="divide-y divide-slate-50" style={{ animation: exiting ? `lineExit ${REQUESTS_TRANSITION_MS}ms cubic-bezier(0.4,0,1,1) both` : undefined }}>
+        <div key={page} className="divide-y divide-slate-50">
           {shown.map((r, i) => (
-            <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: exiting ? undefined : `printLine 260ms ease-out ${i * 160}ms forwards` }}>
+            <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 160}ms forwards` }}>
               <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
               <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
               {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
@@ -372,7 +357,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
       {pageCount > 1 && (
         <div className="flex items-center justify-center gap-1.5 pb-2 pt-0.5">
           {pages.map((_, i) => (
-            <button key={i} onClick={() => { setUserPaused(true); setPage(i); }} aria-label={`Show requests ${i + 1} of ${pageCount}`}
+            <button key={i} onClick={() => goTo(i)} aria-label={`Show requests ${i + 1} of ${pageCount}`}
               className={`w-1.5 h-1.5 rounded-full transition-colors ${i === page ? "bg-hunter-600" : "bg-slate-200 hover:bg-slate-300"}`} />
           ))}
         </div>
@@ -451,7 +436,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       {meMember && <YourRequestsCard key={meMember.id} meMember={meMember} requests={requests} onSwitchUser={onSwitchUser} />}
 
       {/* Nav + legend bar */}
-      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-[#FAF7F2] border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
         <div className="flex items-center gap-2">
           <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
           <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-sm font-medium text-hunter-700 transition active:scale-95">Today</button>
@@ -474,12 +459,6 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       >
         {/* Mobile single-column view */}
         <div className="block sm:hidden">
-          {/* Sticky legend — always visible while scrolling the calendar */}
-          <div className="sticky top-0 z-20 -mx-3 px-3 py-1.5 bg-hunter-50 border-b border-hunter-100 flex flex-wrap gap-1 mb-2">
-            {LEAVE_KEYS.map(k => (
-              <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k}</span>
-            ))}
-          </div>
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
             <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
@@ -499,10 +478,10 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
       {/* Leave type legend */}
       <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
-        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-slate-100 sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
+        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
           <div className="mb-1 w-full"><SectionLabel>Leave types</SectionLabel></div>
           {LEAVE_KEYS.map(k => (
-            <div key={k} className="flex items-center gap-1.5 text-xs bg-white border border-slate-200 rounded-full px-2.5 py-1">
+            <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
               <span className="text-slate-600 font-medium">{k} <span className="text-slate-400 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
@@ -518,7 +497,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
       {/* AL Summary Dashboard */}
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
+        <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle size={13} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
             <SectionLabel>Leave Balance Summary</SectionLabel>
@@ -638,7 +617,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={name} className="text-[9px] leading-tight px-1 py-0.5 rounded font-medium break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
+                    <div key={r.id} title={name} className="text-[9px] leading-tight px-1 py-0.5 rounded font-medium truncate" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
                       {name.length > 18 ? name.slice(0, 17) + "…" : name}
                     </div>
                   );
@@ -725,6 +704,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
             {error && <div className="text-sm text-red-600">{error}</div>}
             <button onClick={handleVerify} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Unlock</button>
             <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="w-full text-xs text-hunter-700">Change my passcode</button>
+            <p className="text-xs text-slate-400 text-center">Forgot it? Ask your manager to reset it in Team Members.</p>
           </>}
           {mode === "setup" && <>
             <p className="text-xs text-slate-500">Create a 4–8 digit passcode for {member.name}. You'll need it to submit or edit this person's leave from now on.</p>
@@ -1141,7 +1121,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
 // ===================== Manager View =====================
 const MANAGER_TABS = [
-  { id: "reports", label: "Reports & Alerts", icon: FileSpreadsheet },
+  { id: "reports", label: "Approvals & Reports", icon: FileSpreadsheet },
   { id: "team", label: "Team Members", icon: Users },
   { id: "labels", label: "Calendar Labels", icon: Tag },
   { id: "locked", label: "Locked Dates", icon: Lock },
@@ -1182,7 +1162,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                   <Icon size={14} />{t.label}
                   {t.id === "reports" && totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
                 </button>
@@ -1240,7 +1220,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
       {pappr.length > 0 && (
         <div className="border border-hunter-200 bg-hunter-50 rounded-sm p-3">
           <div className="font-semibold text-hunter-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
-          <p className="text-xs text-hunter-600 mb-2">These requests exceed the daily slot limit. Approve to add to calendar or reject to remove.</p>
+          <p className="text-xs text-hunter-600 mb-2">These requests need manager approval — see the reason next to each. Approve to add to calendar or reject to remove.</p>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <button onClick={approveSelected} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
             <RejectButton label={`Reject Selected (${selAppr.size})`} disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onReject={rejectSelected} />
