@@ -28,8 +28,11 @@ const SHIFT_CODES = ["A", "C"];
 const NUM_MONTHS = 2;
 const LOCK_DAY = 18;
 const REPORT_DAY = 15;
-const PH_LABEL_COLOR = "#B8860B";
-const EVENT_LABEL_COLOR = "#4F7396";
+// Vivid, high-saturation on purpose — distinct in kind (not just hue) from
+// the muted leave-type chip palette below, so a day marker never reads as
+// "just another leave chip."
+const PH_LABEL_COLOR = "#F59E0B";
+const EVENT_LABEL_COLOR = "#7C3AED";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -49,7 +52,7 @@ function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (is
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
 function getLabelInk(text) { return isPHLabel(text) ? "#2B2000" : "#fff"; }
-function getLabelBg(text) { return isPHLabel(text) ? "rgba(184,134,11,0.08)" : "rgba(79,115,150,0.08)"; }
+function getLabelBg(text) { return isPHLabel(text) ? "rgba(245,158,11,0.08)" : "rgba(124,58,237,0.08)"; }
 
 
 function getMonthGrid(year, month) {
@@ -505,8 +508,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: PH_LABEL_COLOR }}></span> public holiday</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: EVENT_LABEL_COLOR }}></span> event</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm inline-block bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span> public holiday</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm inline-block bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span> event</span>
           <span className="flex items-center gap-1"><Clock size={12} className="text-hunter-400" /> pending approval</span>
         </div>
       </div>
@@ -638,19 +641,28 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
 
           let cellBg = "bg-white";
           let cellStyle = {};
+          let primaryLabel = null;
           if (!inMonth) { cellBg = "bg-slate-50"; }
           else if (cellLocked) { cellBg = "bg-slate-100"; }
           else if (hasAnyLabel) {
-            const primary = dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0];
-            cellStyle = { backgroundColor: getLabelBg(primary.text) };
+            primaryLabel = dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0];
+            cellStyle = { backgroundColor: getLabelBg(primaryLabel.text) };
           }
+          // Outline the whole cell for PH/event days — a shape signal, not just
+          // a color tint, so it reads at a glance even among busy leave chips.
+          // Combined with the "today" ring (both use inset box-shadow so they
+          // can stack instead of one Tailwind ring class clobbering the other).
+          const ringLayers = [];
+          if (isToday) ringLayers.push("inset 0 0 0 2px rgba(78,154,88,0.6)");
+          if (primaryLabel) ringLayers.push(`inset 0 0 0 2px ${getLabelColor(primaryLabel.text)}`);
+          if (ringLayers.length) cellStyle.boxShadow = ringLayers.join(", ");
 
           // Slot counter — muted text only, no coloured pill
 
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
-              className={`text-left border-b border-r border-slate-100 p-1.5 min-h-[90px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg} ${isToday ? "ring-2 ring-inset ring-hunter-400/60" : ""}`}
+              className={`text-left border-b border-r border-slate-100 p-1.5 min-h-[90px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
                 <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
