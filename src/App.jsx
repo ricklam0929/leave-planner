@@ -343,7 +343,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
       onMouseEnter={() => setHoverPaused(true)}
       onMouseLeave={() => setHoverPaused(false)}
     >
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+      <div className="px-4 py-2.5 bg-hunter-50 border-b border-hunter-100 flex items-center justify-between">
         <SectionLabel icon={ClipboardList}>Your requests — {meMember.name}</SectionLabel>
         <div className="flex items-center gap-2">
           {pageCount > 1 && (
@@ -451,7 +451,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       {meMember && <YourRequestsCard key={meMember.id} meMember={meMember} requests={requests} onSwitchUser={onSwitchUser} />}
 
       {/* Nav + legend bar */}
-      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-[#FAF7F2] border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
         <div className="flex items-center gap-2">
           <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
           <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-sm font-medium text-hunter-700 transition active:scale-95">Today</button>
@@ -499,10 +499,10 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
       {/* Leave type legend */}
       <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
-        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
+        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-slate-100 sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
           <div className="mb-1 w-full"><SectionLabel>Leave types</SectionLabel></div>
           {LEAVE_KEYS.map(k => (
-            <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
+            <div key={k} className="flex items-center gap-1.5 text-xs bg-white border border-slate-200 rounded-full px-2.5 py-1">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
               <span className="text-slate-600 font-medium">{k} <span className="text-slate-400 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
@@ -518,7 +518,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
       {/* AL Summary Dashboard */}
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-4 py-3 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle size={13} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
             <SectionLabel>Leave Balance Summary</SectionLabel>
