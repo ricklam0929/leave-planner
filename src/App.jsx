@@ -246,13 +246,22 @@ export default function App() {
     setShowRequestModal(true);
   }
 
+  // The real header needs no data, so it renders immediately — only the
+  // body below it is skeletoned. This avoids a full-screen swap (and the
+  // layout jump that comes with it) once data arrives.
   if (!loaded) return (
-    <div className="min-h-screen flex items-center justify-center p-8 bg-slate-50" style={{ fontFamily: "'Montserrat', sans-serif" }}>
-      <div className="text-center">
-        <div className="bg-hunter-50 rounded-sm p-4 inline-block mb-3">
-          <CalendarDays className="w-8 h-8 text-hunter-400 animate-pulse" />
+    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+      <div className="max-w-6xl mx-auto">
+        <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
+          <div className="flex items-center gap-3 text-white">
+            <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
+            <div>
+              <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
+              <p className="text-[11px] text-hunter-400 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
+            </div>
+          </div>
         </div>
-        <div className="text-sm text-slate-400 font-medium">Loading leave planner…</div>
+        <CalendarSkeleton />
       </div>
     </div>
   );
@@ -299,6 +308,44 @@ export default function App() {
         <span>{toast.msg}</span>
         {toast.onUndo && <button onClick={() => { toast.onUndo(); setToast(null); }} className="font-semibold text-hunter-300 hover:text-white underline underline-offset-2">Undo</button>}
       </div>}
+    </div>
+  );
+}
+
+// A muted pulsing block — the one shape this skeleton needs, sized per use.
+function SkeletonBlock({ className = "" }) {
+  return <div className={`bg-slate-200/70 rounded-sm animate-pulse ${className}`} />;
+}
+
+// Mirrors the calendar view's real proportions (toolbar, requests card, two
+// month grids, legend, balance summary) so nothing jumps when data lands —
+// a shape-preview instead of a blank screen or a generic spinner.
+function CalendarSkeleton() {
+  return (
+    <div>
+      <div className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100">
+          <SkeletonBlock className="h-3 w-40" />
+        </div>
+        <div className="p-4 space-y-2.5">
+          <SkeletonBlock className="h-3 w-full" />
+          <SkeletonBlock className="h-3 w-5/6" />
+          <SkeletonBlock className="h-3 w-2/3" />
+        </div>
+      </div>
+      <SkeletonBlock className="h-11 w-full mb-3" />
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        {[0, 1].map(i => (
+          <div key={i} className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-3 bg-slate-100"><SkeletonBlock className="h-4 w-24" /></div>
+            <div className="grid grid-cols-7 gap-px p-2">
+              {Array.from({ length: 28 }).map((_, c) => <SkeletonBlock key={c} className="h-10 w-full" />)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <SkeletonBlock className="h-16 w-full mt-4" />
+      <SkeletonBlock className="h-40 w-full mt-4" />
     </div>
   );
 }
