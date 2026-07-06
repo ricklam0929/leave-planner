@@ -4,6 +4,7 @@ import {
   CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Users, FileSpreadsheet,
   Tag, Lock, Settings as SettingsIcon, ClipboardList, Pencil, Trash2, Key,
   Download, AlertTriangle, ShieldAlert, Unlock, Clock, CheckCircle2, LogOut, ChevronRight as ChevronRightSm,
+  Pause, Play,
 } from "lucide-react";
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
@@ -287,6 +288,87 @@ export default function App() {
   );
 }
 
+// ===================== Your Requests (auto-rotating status strip) =====================
+const REQUESTS_PAGE_SIZE = 3;
+const REQUESTS_ROTATE_MS = 2600;
+const REQUESTS_TRANSITION_MS = 180;
+
+function YourRequestsCard({ meMember, requests, onSwitchUser }) {
+  const today = todayStr();
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
+  const mine = requests
+    .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 15);
+
+  const pages = [];
+  for (let i = 0; i < mine.length; i += REQUESTS_PAGE_SIZE) pages.push(mine.slice(i, i + REQUESTS_PAGE_SIZE));
+
+  const [page, setPage] = useState(0);
+  const [exiting, setExiting] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const paused = userPaused || hoverPaused;
+  const pageCount = pages.length;
+
+  useEffect(() => { setPage(0); }, [pageCount]);
+
+  useEffect(() => {
+    if (paused || pageCount <= 1) return;
+    let exitTimer;
+    const id = setInterval(() => {
+      setExiting(true);
+      exitTimer = setTimeout(() => { setPage(p => (p + 1) % pageCount); setExiting(false); }, REQUESTS_TRANSITION_MS);
+    }, REQUESTS_ROTATE_MS);
+    return () => { clearInterval(id); clearTimeout(exitTimer); };
+  }, [paused, pageCount]);
+
+  const shown = pages[page] || [];
+
+  return (
+    <div
+      className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden"
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
+    >
+      <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+        <span className="text-sm font-semibold text-slate-700">Your requests — {meMember.name}</span>
+        <div className="flex items-center gap-2">
+          {pageCount > 1 && (
+            <button onClick={() => setUserPaused(p => !p)} aria-label={userPaused ? "Resume auto-advance" : "Pause auto-advance"} className="text-slate-400 hover:text-slate-600 p-0.5">
+              {userPaused ? <Play size={13} /> : <Pause size={13} />}
+            </button>
+          )}
+          <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
+        </div>
+      </div>
+      {mine.length === 0 ? (
+        <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
+      ) : (
+        <div key={page} className="divide-y divide-slate-50" style={{ animation: exiting ? `lineExit ${REQUESTS_TRANSITION_MS}ms cubic-bezier(0.4,0,1,1) both` : undefined }}>
+          {shown.map((r, i) => (
+            <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: exiting ? undefined : `printLine 260ms ease-out ${i * 160}ms forwards` }}>
+              <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+              {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
+              {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
+              {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      {pageCount > 1 && (
+        <div className="flex items-center justify-center gap-1.5 pb-2 pt-0.5">
+          {pages.map((_, i) => (
+            <button key={i} onClick={() => { setUserPaused(true); setPage(i); }} aria-label={`Show requests ${i + 1} of ${pageCount}`}
+              className={`w-1.5 h-1.5 rounded-full transition-colors ${i === page ? "bg-hunter-600" : "bg-slate-200 hover:bg-slate-300"}`} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===================== Calendar =====================
 function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick, meMember, onRequestLeave, onSwitchUser }) {
   // Mobile: track which of the NUM_MONTHS to show (0 or 1)
@@ -353,38 +435,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   return (
     <div>
       {/* Your requests — sits above the calendar so the claimed identity is the
-          first thing seen; rows print in one at a time to draw the eye. */}
-      {meMember && (() => {
-        const today = todayStr();
-        const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
-        const mine = requests
-          .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .slice(0, 6);
-        return (
-          <div key={meMember.id} className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-700">Your requests — {meMember.name}</span>
-              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
-            </div>
-            {mine.length === 0 ? (
-              <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
-            ) : (
-              <div className="divide-y divide-slate-50">
-                {mine.map((r, i) => (
-                  <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 160}ms forwards` }}>
-                    <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
-                    {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
-                    {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
-                    {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })()}
+          first thing seen; rotates through the list 3 lines at a time. */}
+      {meMember && <YourRequestsCard key={meMember.id} meMember={meMember} requests={requests} onSwitchUser={onSwitchUser} />}
 
       {/* Nav + legend bar */}
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
