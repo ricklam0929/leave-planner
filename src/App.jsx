@@ -352,6 +352,40 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
   return (
     <div>
+      {/* Your requests — sits above the calendar so the claimed identity is the
+          first thing seen; rows print in one at a time to draw the eye. */}
+      {meMember && (() => {
+        const today = todayStr();
+        const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
+        const mine = requests
+          .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .slice(0, 6);
+        return (
+          <div key={meMember.id} className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-700">Your requests — {meMember.name}</span>
+              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
+            </div>
+            {mine.length === 0 ? (
+              <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
+            ) : (
+              <div className="divide-y divide-slate-50">
+                {mine.map((r, i) => (
+                  <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 160}ms forwards` }}>
+                    <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                    {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
+                    {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
+                    {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Nav + legend bar */}
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
         <div className="flex items-center gap-2">
@@ -417,39 +451,6 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           ))}
         </div>
       </div>
-
-      {/* Your requests — closure loop for the device identity */}
-      {meMember && (() => {
-        const today = todayStr();
-        const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
-        const mine = requests
-          .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .slice(0, 6);
-        return (
-          <div className="mt-4 bg-white rounded-sm border border-slate-200 shadow-sm">
-            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-700">Your requests — {meMember.name}</span>
-              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
-            </div>
-            {mine.length === 0 ? (
-              <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
-            ) : (
-              <div className="divide-y divide-slate-50">
-                {mine.map(r => (
-                  <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm">
-                    <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
-                    {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
-                    {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
-                    {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })()}
 
       {/* AL Summary Dashboard */}
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
