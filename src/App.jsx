@@ -18,6 +18,9 @@ const LEAVE_TYPES = {
   RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#FE6F61", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
+// Shift codes represent presence (working a shift), not absence — they never
+// count as a keyholder being away, so they're excused from the overlap rule.
+const SHIFT_CODES = ["A", "C"];
 const NUM_MONTHS = 2;
 const LOCK_DAY = 18;
 const REPORT_DAY = 15;
@@ -868,7 +871,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const cclDaysInRange = range.filter(d => getType(d) === "CCL").length;
 
   function buildFinal(entries) {
-    return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, createdAt: new Date().toISOString() }));
+    return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, pendingReason: e.pendingReason, createdAt: new Date().toISOString() }));
   }
 
   function handleSubmit(passcodeOk = false) {
@@ -907,13 +910,17 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       if (days.length >= 5) { const off = days.filter(d => d.type === "OFF").length; if (off < 2) { setError(`Week of ${k}: ${days.length} days, only ${off} set to OFF (need 2).`); return; } }
     }
 
+    // Keyholder overlap: another keyholder can't be away on the same day, even for
+    // one day — except shift codes (A/C), which mean "working", not "away". Rather
+    // than blocking outright, these days route to manager approval (for genuinely
+    // urgent cases the manager can still approve on the spot).
     const member = members.find(m => m.id === memberId);
+    const khConflictDates = new Set();
     if (member?.isKeyholder) {
-      const newDates = entries.map(e => e.date);
+      const newLeaveDates = entries.filter(e => !SHIFT_CODES.includes(e.type)).map(e => e.date);
       for (const kh of members.filter(m => m.id !== memberId && m.isKeyholder)) {
-        const khDates = new Set(requests.filter(r => r.memberId === kh.id && isApproved(r)).map(r => r.date));
-        const overlap = newDates.filter(d => khDates.has(d));
-        if (overlap.length >= 2) { setError(`Keyholder conflict with ${kh.name}: ${overlap.join(", ")}.`); return; }
+        const khLeaveDates = new Set(requests.filter(r => r.memberId === kh.id && isApproved(r) && !SHIFT_CODES.includes(r.type)).map(r => r.date));
+        newLeaveDates.forEach(d => { if (khLeaveDates.has(d)) khConflictDates.add(d); });
       }
     }
 
@@ -921,8 +928,10 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     if (!managerAuthed && !passcodeVerified && !passcodeOk) { setShowPasscode(true); return; }
 
     const finalEntries = entries.map(e => {
+      const khConflict = khConflictDates.has(e.date);
       const ac = requests.filter(r => r.date === e.date && isApproved(r)).length;
-      return { ...e, status: ac >= settings.maxSlotsPerDay ? "pending" : "approved" };
+      const slotFull = ac >= settings.maxSlotsPerDay;
+      return { ...e, status: (slotFull || khConflict) ? "pending" : "approved", pendingReason: khConflict ? "keyholder" : slotFull ? "slot" : undefined };
     });
     const pendingDates = finalEntries.filter(e => e.status === "pending");
     if (pendingDates.length > 0) { setPendingEntries(finalEntries); setStep(2); return; }
@@ -930,7 +939,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   }
 
   if (step === 2 && pendingEntries) {
-    const pDates = pendingEntries.filter(e => e.status === "pending").map(e => e.date);
+    const khDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "keyholder").map(e => e.date);
+    const slotDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "slot").map(e => e.date);
     const aDates = pendingEntries.filter(e => e.status === "approved").map(e => e.date);
     return (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
@@ -940,10 +950,14 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
             <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
-            <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
-              <div className="font-medium mb-1">{pDates.map(fmtDate).join(", ")}</div>
-              These date{pDates.length !== 1 ? "s" : ""} exceed the slot limit and will be <span className="font-semibold">pending</span> until a manager approves them.
-            </div>
+            {khDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
+              <div className="font-medium mb-1 flex items-center gap-1.5"><Key size={13} className="text-amber-500" />{khDates.map(fmtDate).join(", ")}</div>
+              Another keyholder is already away {khDates.length !== 1 ? "on these dates" : "on this date"}. This needs <span className="font-semibold">manager approval</span> — for urgent cases the manager can approve it directly.
+            </div>}
+            {slotDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
+              <div className="font-medium mb-1">{slotDates.map(fmtDate).join(", ")}</div>
+              These date{slotDates.length !== 1 ? "s" : ""} exceed the slot limit and will be <span className="font-semibold">pending</span> until a manager approves them.
+            </div>}
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.map(fmtDate).join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-sm py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
@@ -1175,7 +1189,9 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                 <div key={r.id} className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                   <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
                   <div className="flex-1">
-                    <div className="font-medium text-slate-700">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full font-medium ml-1" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span></div>
+                    <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                      {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
+                    </div>
                     {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
                     <div className="text-xs text-slate-400">
                       {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
