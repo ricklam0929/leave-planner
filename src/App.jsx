@@ -90,6 +90,18 @@ function buildLockedSet(ranges) {
 }
 function isApproved(r) { return r.status !== "pending" && r.status !== "rejected"; }
 
+// Shared sub-head style for calendar-view cards ("Your requests", "Leave
+// types", "Leave Balance Summary") so every section reads as the same
+// labeled-card family instead of each rolling its own header treatment.
+function SectionLabel({ icon: Icon, children }) {
+  return (
+    <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 tracking-wide uppercase">
+      {Icon && <Icon size={12} />}
+      {children}
+    </span>
+  );
+}
+
 function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, confirm", disabled = false, danger = true }) {
   const [c, setC] = useState(false);
   if (c) return (
@@ -331,8 +343,8 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
       onMouseEnter={() => setHoverPaused(true)}
       onMouseLeave={() => setHoverPaused(false)}
     >
-      <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-        <span className="text-sm font-semibold text-slate-700">Your requests — {meMember.name}</span>
+      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <SectionLabel icon={ClipboardList}>Your requests — {meMember.name}</SectionLabel>
         <div className="flex items-center gap-2">
           {pageCount > 1 && (
             <button onClick={() => setUserPaused(p => !p)} aria-label={userPaused ? "Resume auto-advance" : "Pause auto-advance"} className="text-slate-400 hover:text-slate-600 p-0.5">
@@ -488,7 +500,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       {/* Leave type legend */}
       <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
         <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
-          <div className="text-xs font-semibold text-slate-500 mb-1 w-full tracking-wide uppercase">Leave types</div>
+          <div className="mb-1 w-full"><SectionLabel>Leave types</SectionLabel></div>
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
@@ -506,11 +518,11 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
       {/* AL Summary Dashboard */}
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <AlertTriangle size={15} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
-            <span className="text-sm font-semibold text-slate-700">Leave Balance Summary</span>
-            <span className="text-xs text-slate-400">{currentYear}</span>
+            <AlertTriangle size={13} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
+            <SectionLabel>Leave Balance Summary</SectionLabel>
+            <span className="text-xs text-slate-400 normal-case">{currentYear}</span>
           </div>
           {warnCount > 0 && (
             <span className="text-xs font-medium bg-hunter-50 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">
@@ -626,12 +638,12 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={name} className="text-[10px] leading-tight px-1.5 py-0.5 rounded font-medium break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
-                      {name.length > 15 ? name.slice(0, 14) + "…" : name}
+                    <div key={r.id} title={name} className="text-[9px] leading-tight px-1 py-0.5 rounded font-medium break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
+                      {name.length > 18 ? name.slice(0, 17) + "…" : name}
                     </div>
                   );
                 })}
-                {approvedReqs.length > 5 && <div className="text-[10px] text-slate-400">+{approvedReqs.length - 5} more</div>}
+                {approvedReqs.length > 5 && <div className="text-[9px] text-slate-400">+{approvedReqs.length - 5} more</div>}
               </div>
 
               {/* Slot counter — plain text with separator line */}
