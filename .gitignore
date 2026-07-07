@@ -23,4 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .gstack/
+.gstack-screenshots/
+public/favicon_files/
 .vercel
