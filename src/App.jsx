@@ -593,8 +593,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}>{m.alLeft} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: "#5fad5620", color: "#2d4f33" } : {}}>{m.phLeft} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: "#c88abb20", color: "#6b3a5f" } : {}}>{m.cclLeft} CCL</div>}
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620" } : {}}>{m.phLeft} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B" } : {}}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -604,7 +604,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                     style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
                   />
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 text-right">{m.h2Used >= m.h2Target ? "✓ done" : `${m.h2Remaining} left`}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.h2Used >= m.h2Target ? <><CheckCircle2 size={10} />done</> : `${m.h2Remaining} left`}</div>
               </div>
             </div>
           ))}
@@ -944,7 +944,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                   {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
                   <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
-                  {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap">{r.updatedAt ? `✎ ${fmtTs(r.updatedAt)}` : fmtTs(r.createdAt)}</span>}
+                  {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
               {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(currentYear))).length === 0 && <div className="text-sm text-slate-400 text-center py-4">No leave requests on record.</div>}
@@ -1127,22 +1127,22 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
             <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
               <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#006af2" }}></span>Annual Leave (AL)</span>
-                <span className={`text-xs font-semibold ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
-                  {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining ? " ⚠ insufficient" : ""}
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
+                  {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#5fad56" }}></span>Public Holiday (PH)</span>
-                <span className={`text-xs font-semibold ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
-                  {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining ? " ⚠ insufficient" : ""}
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>Public Holiday (PH)</span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
+                  {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
               </div>
               {(selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#c88abb" }}></span>Child Care Leave (CCL)</span>
-                  <span className={`text-xs font-semibold ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
-                    {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining ? " ⚠ insufficient" : ""}
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>Child Care Leave (CCL)</span>
+                  <span className={`text-xs font-semibold flex items-center gap-1 ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
+                    {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining && <><AlertTriangle size={11} />insufficient</>}
                   </span>
                 </div>
               )}
@@ -1403,19 +1403,19 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
               </div>
               <div className="flex items-center gap-4 flex-wrap text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#006af2" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>
                   <span className="text-slate-500 font-medium">AL:</span>
                   <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} />
                   <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{ar} left</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#5fad56" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>
                   <span className="text-slate-500 font-medium">PH:</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
                   <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{pr} left</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: "#c88abb" }}></span>
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>
                   <span className="text-slate-500 font-medium">CCL:</span>
                   <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                   <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} left</span>
@@ -1594,7 +1594,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
               {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected</span>}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-              {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? ` · ✎ ${fmtTs(r.updatedAt)}` : ""}</span>}
+              {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-0.5">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? <>· <Pencil size={9} />{fmtTs(r.updatedAt)}</> : ""}</span>}
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
               <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
             </div>
