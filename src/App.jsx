@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import * as XLSX from "xlsx";
 import {
-  CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Users, FileSpreadsheet,
-  Tag, Lock, Settings as SettingsIcon, ClipboardList, Pencil, Trash2, Key,
-  Download, AlertTriangle, ShieldAlert, Unlock, Clock, CheckCircle2, LogOut, ChevronRight as ChevronRightSm,
-} from "lucide-react";
+  Calendar as CalendarDays, CaretLeft as ChevronLeft, CaretRight as ChevronRight, CaretDown as ChevronDown,
+  Plus, X, Users, FileXls as FileSpreadsheet, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
+  PencilSimple as Pencil, Trash as Trash2, Key, DownloadSimple as Download, Warning as AlertTriangle,
+  ShieldWarning as ShieldAlert, LockOpen as Unlock, Clock, CheckCircle as CheckCircle2, SignOut as LogOut,
+  ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass,
+} from "@phosphor-icons/react";
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 // Muted, ink-toned register (all pulled to the same low-chroma family as the
@@ -309,7 +311,7 @@ export default function App() {
 
       {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 motion-safe:animate-[fadeIn_200ms_ease-out]">
         <span>{toast.msg}</span>
-        {toast.onUndo && <button onClick={() => { toast.onUndo(); setToast(null); }} className="font-semibold text-hunter-300 hover:text-white underline underline-offset-2">Undo</button>}
+        {toast.onUndo && <button onClick={() => { toast.onUndo(); setToast(null); }} className="font-semibold text-hunter-300 hover:text-white underline underline-offset-2 flex items-center gap-1"><ArrowCounterClockwise size={13} />Undo</button>}
       </div>}
     </div>
   );
@@ -399,7 +401,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
               <button onClick={() => goTo(page + 1)} aria-label="Next requests" className="text-slate-400 hover:text-slate-600 p-0.5"><ChevronRight size={14} /></button>
             </div>
           )}
-          <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
+          <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline flex items-center gap-1"><UserSwitch size={12} />Not you?</button>
         </div>
       </div>
       {mine.length === 0 ? (
@@ -731,7 +733,12 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
         </div>
         <div className="p-4">
           <p className="text-xs text-slate-500 mb-3">Pick your name — leave requests on this device will be made as you. Names with a lock need their passcode.</p>
-          {members.length > 6 && <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="Search your name…" className="w-full mb-2 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />}
+          {members.length > 6 && (
+            <div className="relative mb-2">
+              <MagnifyingGlass size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="Search your name…" className="w-full border border-slate-200 rounded-sm pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
+            </div>
+          )}
           <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
             {shown.map(m => (
               <button key={m.id} onClick={() => m.passcode ? setVerifying(m) : onPick(m.id)}
@@ -1099,7 +1106,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           {staffLocked ? (
             <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-sm px-3 py-2">
               <span className="text-sm text-slate-700">Requesting as <span className="font-semibold">{me.name}</span></span>
-              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline">Not you?</button>
+              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline flex items-center gap-1"><UserSwitch size={12} />Not you?</button>
             </div>
           ) : (
             <div>
@@ -1218,7 +1225,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <div className="p-5">
           <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
           {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
-          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Log in</button>
+          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all flex items-center justify-center gap-1.5" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><SignIn size={15} />Log in</button>
           <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
         </div>
       </div>
