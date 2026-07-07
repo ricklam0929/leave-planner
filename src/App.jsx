@@ -1242,7 +1242,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
                   <Icon size={14} />{t.label}
                   {t.id === "reports" && totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
                 </button>
