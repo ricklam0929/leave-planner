@@ -173,6 +173,22 @@ export default function App() {
   const toastTimer = useRef(null);
   function showToast(msg, onUndo = null) { if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg, onUndo }); toastTimer.current = setTimeout(() => setToast(null), onUndo ? 5000 : 3000); }
 
+  // Mobile FAB hides while actively scrolling so it can never sit over
+  // content mid-scroll (a fixed-position FAB will otherwise transiently
+  // cover whatever is scrolled beneath it, however much bottom margin a
+  // section has) and reappears once scrolling settles.
+  const [fabVisible, setFabVisible] = useState(true);
+  const fabScrollTimer = useRef(null);
+  useEffect(() => {
+    function onScroll() {
+      setFabVisible(false);
+      clearTimeout(fabScrollTimer.current);
+      fabScrollTimer.current = setTimeout(() => setFabVisible(true), 400);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); clearTimeout(fabScrollTimer.current); };
+  }, []);
+
   useEffect(() => {
     (async () => {
       try {
@@ -302,9 +318,10 @@ export default function App() {
       {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
       {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
-      {/* Mobile-only FAB; desktop uses the toolbar button */}
+      {/* Mobile-only FAB; desktop uses the toolbar button. Fades out while
+          scrolling so it never blocks content mid-scroll (see fabVisible). */}
       {view === "calendar" && !anyModalOpen && (
-        <button onClick={() => startRequest()} aria-label="Request Leave" className="sm:hidden fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg p-3.5 font-semibold text-sm transition-all flex items-center">
+        <button onClick={() => startRequest()} aria-label="Request Leave" className={`sm:hidden fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg p-3.5 font-semibold text-sm transition-all flex items-center ${fabVisible ? "opacity-100" : "opacity-0 pointer-events-none translate-y-2"}`}>
           <Plus size={18} />
         </button>
       )}
@@ -665,7 +682,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
-              className={`text-left border-b border-r border-slate-100 p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg}`}
+              className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
                 <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
@@ -692,7 +709,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={name} className="text-[9px] leading-tight px-1 py-0.5 rounded font-medium line-clamp-2 break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
+                    <div key={r.id} title={name} className="text-[9px] leading-tight px-0.5 py-0.5 rounded font-medium line-clamp-2 break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
                       {name.length > 26 ? name.slice(0, 25) + "…" : name}
                     </div>
                   );
