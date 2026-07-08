@@ -14,16 +14,16 @@
 - **Anti-references:** BambooHR/Workday (enterprise bloat), Notion-adjacent tools (pastel/playful)
 
 ## Typography
-- **Display/Hero:** Lemon Milk — bold geometric display face, used for headers, nav tabs, buttons. Commercial license (Marsnev); self-hosted via `@font-face` in `src/index.css` once licensed files land in `/public/fonts`. Falls back to Bebas Neue (still loaded from Google Fonts) until then, so the app never breaks — it just quietly upgrades.
-- **Body:** Instrument Sans — geometric sans, clear at small sizes. Used for labels, descriptions, form inputs, data/tables.
-- **UI/Labels:** Instrument Sans 600 weight
-- **Loading:** Google Fonts (`Instrument+Sans:wght@400;500;600;700`) + self-hosted Lemon Milk
+- **Display/Hero:** Lemon Milk — bold geometric display face, used for headers, nav tabs, buttons. Commercial license (Marsnev); self-hosted via `@font-face` in `src/index.css`, files in `/public/fonts`. Falls back to Bebas Neue (still loaded from Google Fonts) if it ever fails to load. Sized and tracked conservatively (`tracking-normal`, one step down from the initial rebrand pass) — Lemon Milk's letterforms aren't condensed like Bebas Neue's, so it reads larger than other display faces at the same size/tracking.
+- **Body:** Raleway — elegant geometric sans with distinctive character, clear at small sizes. Used for labels, descriptions, form inputs, data/tables.
+- **UI/Labels:** Raleway 600 weight
+- **Loading:** Google Fonts (`Raleway:wght@400;500;600;700`) + self-hosted Lemon Milk
 - **Scale:** Fixed rem, not fluid. Tight 1.125-1.2 ratio.
-  - Display: 40-56px (Lemon Milk)
-  - H2: 24-28px (Lemon Milk)
-  - Body: 14px (Instrument Sans)
-  - Label: 12px 600wt uppercase (Instrument Sans)
-  - Small/timestamp: 10-11px (Instrument Sans)
+  - Display: 16-20px (Lemon Milk, nav/buttons), 18-20px (H1)
+  - H2: 14px (Lemon Milk, month headers)
+  - Body: 14px (Raleway)
+  - Label: 12px 600wt uppercase (Raleway)
+  - Small/timestamp: 10-11px (Raleway)
 
 ## Color
 - **Approach:** Restrained — deep forest green primary for authority, neutrals with green tint, warm gold as the singular non-green accent
@@ -70,9 +70,9 @@
 ## Components
 All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/tags are fully rounded.
 - **Buttons:** Lemon Milk display font, letter-spacing 0.06em. Primary (hunter-700 bg), secondary (border only), danger (red border), ghost (text only). 2px radius.
-- **Inputs:** Instrument Sans 14px, 1px border, 2px radius, hunter focus ring (#589D6F, in index.css).
+- **Inputs:** Raleway 14px, 1px border, 2px radius, hunter focus ring (#589D6F, in index.css).
 - **Cards/Panels:** White surface, 1px slate border, 2px radius, subtle `shadow-sm` only.
-- **Chips:** Leave type color bg, white text, pill radius, 10-11px Instrument Sans bold.
+- **Chips:** Leave type color bg, white text, pill radius, 10-11px Raleway bold.
 - **Modals:** Fixed overlay, white surface, 2px radius, plain `bg-black/40` scrim (no backdrop blur), Esc + backdrop-click to close.
 - **Toast:** Slate-800 bg, white text, 2px radius, fixed bottom-center. 3s auto-dismiss, or 5s with an inline Undo action for reversible bulk/destructive commits.
 - **Calendar label markers:** PH labels use the brand gold accent (#E8B14D); event labels use a vivid violet (#7C3AED) — deliberately not part of the green/gold family so a day-level marker never reads as just another leave chip. Distinct from leave-type chips.
@@ -92,3 +92,4 @@ All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/ta
 | 2026-06-28 | Compact 4px spacing, no decorative motion | Retail tools need density. Users are on their feet, not browsing. |
 | 2026-06-28 | Restrained color strategy | Color is information (leave types), never decoration. One accent (hunter green) for authority. |
 | 2026-07-06 | Rebrand: hunter scale rebuilt around #183F26/#306F44/#98B5A1, gold accent #E8B14D added, Bebas Neue -> Lemon Milk, Montserrat -> Instrument Sans | User-directed identity refresh. Deeper forest green + gold reads warmer/more premium than the original slate-leaning green. Lemon Milk needs a commercial license per-seat; self-hosted with a Bebas Neue fallback so the app degrades gracefully until the licensed files are supplied. |
+| 2026-07-08 | Fixed 640-1024px calendar dead zone (2-col breakpoint sm->lg), contrast fixes (header subtitle, day-capacity text), 44px nav touch targets, Lemon Milk sized down + detracked (reads large uncondensed vs Bebas Neue), body font Instrument Sans -> Raleway | Post-rebrand critique pass + user feedback that Lemon Milk still read oversized after the first size pass. |
