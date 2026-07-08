@@ -278,8 +278,8 @@ export default function App() {
           <div className="flex items-center gap-3 text-white">
             <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
             <div>
-              <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
-              <p className="text-[11px] text-hunter-400 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
+              <h1 className="text-lg sm:text-xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
+              <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
             </div>
           </div>
         </div>
@@ -297,13 +297,13 @@ export default function App() {
             <div className="flex items-center gap-3 text-white">
               <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
               <div>
-                <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
-                <p className="text-[11px] text-hunter-400 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
+                <h1 className="text-lg sm:text-xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
+                <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><CalendarDays size={15} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><CalendarDays size={15} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
                 <Users size={15} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
@@ -545,7 +545,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="block lg:hidden mb-20">
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
-            <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
+            <span className="text-base font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
             <button onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
           </div>
           {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
@@ -642,7 +642,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
+      <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-base text-slate-700 items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
         {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
@@ -725,7 +725,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
               {/* Slot counter — plain text with separator line */}
               {inMonth && (
                 <div className="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span className={`text-[10px] ${used >= max ? "text-red-400 font-semibold" : "text-slate-400"}`}>
+                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-400"}`}>
                     {Math.min(used, max)}/{max}{used >= max ? " full" : ""}
                   </span>
                   {used > max && (
