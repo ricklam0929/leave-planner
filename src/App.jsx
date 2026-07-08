@@ -542,7 +542,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       >
         {/* Mobile single-column view. mb-20 clears the fixed FAB so it never
             sits on top of the grid's last row while scrolling. */}
-        <div className="block sm:hidden mb-20">
+        <div className="block lg:hidden mb-20">
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
             <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
@@ -554,8 +554,12 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           </div>
         </div>
 
-        {/* Desktop 2-column view */}
-        <div className="hidden sm:grid gap-4 grid-cols-2">
+        {/* Desktop 2-column view. Breakpoint intentionally lg (1024px), not sm —
+            below that, two squeezed columns give narrower day cells than the
+            single-column mobile view (verified dead zone at 640-800px: 43px
+            cells, 40% of name chips wrapping). Single-column holds until
+            there's genuinely enough room per month. */}
+        <div className="hidden lg:grid gap-4 grid-cols-2">
           {months.map(m => <MonthGrid key={`${m.year}-${m.month}`} year={m.year} month={m.month} requestsByDate={requestsByDate} members={members} settings={settings} labelsByDate={labelsByDate} lockedSet={lockedSet} onDayClick={onDayClick} />)}
         </div>
       </div>
