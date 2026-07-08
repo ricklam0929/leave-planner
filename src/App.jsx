@@ -540,9 +540,11 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        {/* Mobile single-column view. mb-20 clears the fixed FAB so it never
-            sits on top of the grid's last row while scrolling. */}
-        <div className="block lg:hidden mb-20">
+        {/* Mobile single-column view. FAB clearance lives on the last section
+            of the page (AL Summary Dashboard's mb-20) instead of here, since
+            the legend + balance summary always render below this block —
+            a margin here just left a dead gap before them. */}
+        <div className="block lg:hidden">
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
             <span className="text-sm font-semibold text-slate-700 tracking-normal" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
