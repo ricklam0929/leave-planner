@@ -10,18 +10,19 @@ import {
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
 // Muted, ink-toned register (all pulled to the same low-chroma family as the
-// hunter brand color) instead of the old mix of vivid signal-blue/gold/coral
-// next to muted slate/umber — cohesive as a set, but no hue sits on the
-// brand's own hunter-green so a leave-type chip never reads as UI chrome.
+// hunter brand color), rebuilt around the forest-green + gold identity.
+// OFF intentionally reuses the brand's own pale-sage accent (#98B5A1) since
+// "day off" is the most neutral type; every other type sits off the brand
+// hue so it never reads as UI chrome. All pairs verified >=4.5:1 contrast.
 const LEAVE_TYPES = {
-  A:   { label: "A",   full: "Shift A",           bg: "#3B5257", ink: "#fff" },
-  C:   { label: "C",   full: "Shift C",           bg: "#6B5A42", ink: "#fff" },
-  OFF: { label: "OFF", full: "Day Off",            bg: "#B7C9BE", ink: "#1F2E27" },
-  AL:  { label: "AL",  full: "Annual Leave",       bg: "#3D6B85", ink: "#fff" },
-  PH:  { label: "PH",  full: "Public Holiday",     bg: "#5C6A3F", ink: "#fff" },
-  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#B68A3D", ink: "#241A06" },
+  A:   { label: "A",   full: "Shift A",           bg: "#2E4A45", ink: "#fff" },
+  C:   { label: "C",   full: "Shift C",           bg: "#6B4E36", ink: "#fff" },
+  OFF: { label: "OFF", full: "Day Off",            bg: "#98B5A1", ink: "#1F2E22" },
+  AL:  { label: "AL",  full: "Annual Leave",       bg: "#31628C", ink: "#fff" },
+  PH:  { label: "PH",  full: "Public Holiday",     bg: "#5F6B3A", ink: "#fff" },
+  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#B08A3D", ink: "#241A06" },
   CCL: { label: "CCL", full: "Child Care Leave",   bg: "#8C5F76", ink: "#fff" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#A24B3D", ink: "#fff" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#A34E3C", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 // Shift codes represent presence (working a shift), not absence — they never
@@ -33,7 +34,7 @@ const REPORT_DAY = 15;
 // Vivid, high-saturation on purpose — distinct in kind (not just hue) from
 // the muted leave-type chip palette below, so a day marker never reads as
 // "just another leave chip."
-const PH_LABEL_COLOR = "#F59E0B";
+const PH_LABEL_COLOR = "#E8B14D"; // brand gold accent
 const EVENT_LABEL_COLOR = "#7C3AED";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -54,7 +55,7 @@ function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (is
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
 function getLabelInk(text) { return isPHLabel(text) ? "#2B2000" : "#fff"; }
-function getLabelBg(text) { return isPHLabel(text) ? "rgba(245,158,11,0.08)" : "rgba(124,58,237,0.08)"; }
+function getLabelBg(text) { return isPHLabel(text) ? "rgba(232,177,77,0.1)" : "rgba(124,58,237,0.08)"; }
 
 
 function getMonthGrid(year, month) {
@@ -271,13 +272,13 @@ export default function App() {
   // body below it is skeletoned. This avoids a full-screen swap (and the
   // layout jump that comes with it) once data arrives.
   if (!loaded) return (
-    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Instrument Sans', sans-serif" }}>
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
             <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
             <div>
-              <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
+              <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
               <p className="text-[11px] text-hunter-400 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
             </div>
           </div>
@@ -288,7 +289,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Instrument Sans', sans-serif" }}>
       {loadError && <div className="mb-3 text-sm text-hunter-700 bg-hunter-50 border border-hunter-200 rounded-sm p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
@@ -296,13 +297,13 @@ export default function App() {
             <div className="flex items-center gap-3 text-white">
               <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
               <div>
-                <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
+                <h1 className="text-xl sm:text-2xl font-semibold leading-none tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-[11px] text-hunter-400 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}><CalendarDays size={15} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><CalendarDays size={15} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 rounded-sm text-sm font-medium tracking-wide transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
                 <Users size={15} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
@@ -523,7 +524,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95"><ChevronLeft size={16} /> Prev</button>
           <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-3 py-2.5 rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-sm font-medium text-hunter-700 transition active:scale-95">Today</button>
           <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-3 py-2.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-sm font-medium text-slate-600 transition active:scale-95">Next <ChevronRight size={16} /></button>
-          <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2.5 rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-sm font-semibold tracking-wide transition active:scale-95" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><Plus size={15} /> Request Leave</button>
+          <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2.5 rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-sm font-semibold tracking-wide transition active:scale-95" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><Plus size={15} /> Request Leave</button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
@@ -544,7 +545,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="block sm:hidden mb-20">
           <div className="flex items-center justify-between mb-2 px-1">
             <button onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
-            <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
+            <span className="text-lg font-semibold text-slate-700 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
             <button onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
           </div>
           {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
@@ -597,7 +598,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           {h2Members.map(m => (
             <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-hunter-50/50" : ""}`}>
               {/* Warning indicator */}
-              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#3E7045" : m.alLeft === 0 ? "#94A3B8" : "#CBD5E1" }}></div>
+              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#306F44" : m.alLeft === 0 ? "#94A3B8" : "#CBD5E1" }}></div>
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
@@ -637,7 +638,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+      <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-lg text-slate-700 items-center gap-1.5 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
         {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
@@ -673,7 +674,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           // Combined with the "today" ring (both use inset box-shadow so they
           // can stack instead of one Tailwind ring class clobbering the other).
           const ringLayers = [];
-          if (isToday) ringLayers.push("inset 0 0 0 2px rgba(78,154,88,0.6)");
+          if (isToday) ringLayers.push("inset 0 0 0 2px rgba(88,157,111,0.6)");
           if (primaryLabel) ringLayers.push(`inset 0 0 0 2px ${getLabelColor(primaryLabel.text)}`);
           if (ringLayers.length) cellStyle.boxShadow = ringLayers.join(", ");
 
@@ -746,7 +747,7 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-          <div className="font-semibold text-slate-800 flex items-center gap-2 tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><Users size={16} className="text-hunter-600" />Who are you?</div>
+          <div className="font-semibold text-slate-800 flex items-center gap-2 tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><Users size={16} className="text-hunter-600" />Who are you?</div>
           <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4">
@@ -894,7 +895,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
         )}
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
@@ -1209,7 +1210,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          <button onClick={() => handleSubmit()} disabled={members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Submit Request</button>
+          <button onClick={() => handleSubmit()} disabled={members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Submit Request</button>
         </div>
       </div>
     </div>
@@ -1236,14 +1237,14 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <div className="bg-hunter-900 p-4 flex items-center gap-3">
           <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
           <div>
-            <div className="font-semibold text-white tracking-wide" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>Manager Login</div>
+            <div className="font-semibold text-white tracking-wide" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>Manager Login</div>
             <div className="text-xs text-hunter-200/80">Access team management tools</div>
           </div>
         </div>
         <div className="p-5">
           <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
           {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
-          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all flex items-center justify-center gap-1.5" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><SignIn size={15} />Log in</button>
+          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-wide transition-all flex items-center justify-center gap-1.5" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><SignIn size={15} />Log in</button>
           <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
         </div>
       </div>
@@ -1259,7 +1260,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
               return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-wide transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}>
                   <Icon size={14} />{t.label}
                   {t.id === "reports" && totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
                 </button>
@@ -1267,7 +1268,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             })}
           </div>
         </div>
-        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0" style={{ fontFamily: "'Bebas Neue', sans-serif" }}><LogOut size={14} />Log Out</button>
+        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-wide bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0" style={{ fontFamily: "'Lemon Milk', 'Bebas Neue', sans-serif" }}><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>

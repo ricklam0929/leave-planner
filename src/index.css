@@ -2,6 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Lemon Milk (display font, headers/buttons/nav) -- commercial license,
+   not on Google Fonts. Drop the licensed files at these exact paths in
+   /public/fonts and the app picks them up automatically; until then the
+   'Bebas Neue' fallback below (still loaded) is what actually renders. */
+@font-face {
+  font-family: 'Lemon Milk';
+  src: url('/fonts/LemonMilk-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lemon Milk';
+  src: url('/fonts/LemonMilk-Bold.woff2') format('woff2');
+  font-weight: 600 700;
+  font-display: swap;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -67,7 +84,7 @@ input[type="date"]::-webkit-date-and-time-value {
 
 /* Smooth focus rings */
 *:focus-visible {
-  outline: 2px solid #4E9A58;
+  outline: 2px solid #589D6F;
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -76,7 +93,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid #4E9A58;
+  outline: 2px solid #589D6F;
   outline-offset: 1px;
 }
 

@@ -7,19 +7,24 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Rebuilt around the brand's three greens (600/500/300 are their
+        // exact hex; the rest interpolated in HSL at the same ~140° hue
+        // for a smooth, coherent ramp). "hunter" kept as the token name —
+        // still an accurate description of this deeper forest green.
         hunter: {
-          50:  '#F0F7F1',
-          100: '#D9EADB',
-          200: '#B3D5B8',
-          300: '#7AB882',
-          400: '#4E9A58',
-          500: '#3E7045',
-          600: '#355E3B',
-          700: '#2D4F33',
-          800: '#253F2A',
-          900: '#1A2E1D',
-          950: '#0F1C11',
+          50:  '#F7F8F7',
+          100: '#E8EDEA',
+          200: '#C4D4C9',
+          300: '#98B5A1',
+          400: '#589D6F',
+          500: '#306F44',
+          600: '#183F26',
+          700: '#12301C',
+          800: '#0E2516',
+          900: '#091A0F',
+          950: '#06110A',
         },
+        gold: '#E8B14D',
       },
     },
   },
