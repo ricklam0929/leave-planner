@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Typo Grotesk Bold (display font, headings/titles/buttons) -- self-hosted,
+   demo-license .otf, file in /public/fonts. */
+@font-face {
+  font-family: 'Typo Grotesk';
+  src: url('/fonts/TypoGrotesk-Bold.otf') format('opentype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 html {
   scroll-behavior: smooth;
 }
