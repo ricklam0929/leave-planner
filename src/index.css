@@ -2,22 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Lemon Milk (display font, headers/buttons/nav) -- self-hosted, licensed
-   files in /public/fonts. Served as the original .otf (each ~34KB, small
-   enough that a woff2 conversion step isn't worth the added tooling). */
-@font-face {
-  font-family: 'Lemon Milk';
-  src: url('/fonts/LemonMilk-Regular.otf') format('opentype');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Lemon Milk';
-  src: url('/fonts/LemonMilk-Bold.otf') format('opentype');
-  font-weight: 600 700;
-  font-display: swap;
-}
-
 html {
   scroll-behavior: smooth;
 }
