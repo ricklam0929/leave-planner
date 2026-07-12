@@ -272,7 +272,7 @@ export default function App() {
   // body below it is skeletoned. This avoids a full-screen swap (and the
   // layout jump that comes with it) once data arrives.
   if (!loaded) return (
-    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Tenor Sans', sans-serif" }}>
+    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
@@ -289,7 +289,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Tenor Sans', sans-serif" }}>
+    <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       {loadError && <div className="mb-3 text-sm text-hunter-700 bg-hunter-50 border border-hunter-200 rounded-sm p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
