@@ -608,7 +608,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
-                <div className="text-xs text-slate-600">{m.h2Remaining > 0 ? `${m.h2Remaining} days still needed · ` : ""}{m.h1Used + m.h2Used} of {m.alTotal} AL days taken</div>
+                <div className="text-xs text-slate-600">{m.h2Remaining > 0 ? <><span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.h2Remaining}</span> days still needed · </> : ""}<span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.h1Used + m.h2Used}</span> of <span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.alTotal}</span> AL days taken</div>
               </div>
               {/* Balance pills */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -616,9 +616,9 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   m.warn ? "bg-hunter-100 text-hunter-700 border border-hunter-200" :
                   m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
-                }`}>{m.alLeft} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620" } : {}}>{m.phLeft} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B" } : {}}>{m.cclLeft} CCL</div>}
+                }`} style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.alLeft} AL</div>
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620", fontFamily: "'Google Sans Code', monospace" } : { fontFamily: "'Google Sans Code', monospace" }}>{m.phLeft} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B", fontFamily: "'Google Sans Code', monospace" } : { fontFamily: "'Google Sans Code', monospace" }}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -628,7 +628,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                     style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
                   />
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.h2Used >= m.h2Target ? <><CheckCircle2 size={10} />done</> : `${m.h2Remaining} left`}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.h2Used >= m.h2Target ? <><CheckCircle2 size={10} />done</> : <><span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.h2Remaining}</span> left</>}</div>
               </div>
             </div>
           ))}
@@ -692,7 +692,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
               className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
-                <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
+                <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`} style={{ fontFamily: "'Google Sans Code', monospace" }}>
                   {date.getDate()}
                 </div>
                 <div className="flex items-center gap-0.5">
@@ -727,7 +727,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
               {/* Slot counter — plain text with separator line */}
               {inMonth && (
                 <div className="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-400"}`}>
+                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-400"}`} style={{ fontFamily: "'Google Sans Code', monospace" }}>
                     {Math.min(used, max)}/{max}{used >= max ? " full" : ""}
                   </span>
                   {used > max && (
