@@ -313,7 +313,7 @@ export default function App() {
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
-            <RocketLogo size={28} className="text-hunter-400 shrink-0" />
+            <RocketLogo size={28} className="text-white shrink-0" />
             <div>
               <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
               <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
@@ -332,7 +332,7 @@ export default function App() {
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3 text-white">
-              <RocketLogo size={28} className="text-hunter-400 shrink-0" />
+              <RocketLogo size={28} className="text-white shrink-0" />
               <div>
                 <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
