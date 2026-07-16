@@ -9,6 +9,43 @@ import {
 } from "@phosphor-icons/react";
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
+// Custom icons (not in @phosphor-icons/react as imported, or a specific
+// variant of one that is) -- same size/className API as the package icons
+// so they drop into existing call sites unchanged.
+function RocketLogo({ size = 24, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="currentColor">
+      <path d="M152,224a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h32A8,8,0,0,1,152,224Zm71.62-68.17-12.36,55.63a16,16,0,0,1-25.51,9.11L158.51,200h-61L70.25,220.57a16,16,0,0,1-25.51-9.11L32.38,155.83a16.09,16.09,0,0,1,3.32-13.71l28.56-34.26a123.07,123.07,0,0,1,8.57-36.67c12.9-32.34,36-52.63,45.37-59.85a16,16,0,0,1,19.6,0c9.34,7.22,32.47,27.51,45.37,59.85a123.07,123.07,0,0,1,8.57,36.67l28.56,34.26A16.09,16.09,0,0,1,223.62,155.83Zm-139.23,34Q68.28,160.5,64.83,132.16L48,152.36,60.36,208l.18-.13ZM140,100a12,12,0,1,0-12,12A12,12,0,0,0,140,100Zm68,52.36-16.83-20.2q-3.42,28.28-19.56,57.69l23.85,18,.18.13Z" />
+    </svg>
+  );
+}
+function CalendarDuotoneIcon({ size = 24, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="currentColor">
+      <path d="M216,48V88H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z" opacity="0.2" />
+      <path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-96-88v64a8,8,0,0,1-16,0V132.94l-4.42,2.22a8,8,0,0,1-7.16-14.32l16-8A8,8,0,0,1,112,120Zm59.16,30.45L152,176h16a8,8,0,0,1,0,16H136a8,8,0,0,1-6.4-12.8l28.78-38.37A8,8,0,1,0,145.07,132a8,8,0,1,1-13.85-8A24,24,0,0,1,176,136,23.76,23.76,0,0,1,171.16,150.45Z" />
+    </svg>
+  );
+}
+function TelegramLogoIcon({ size = 24, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16">
+      <path d="M80,134.87,170.26,214a8,8,0,0,0,13.09-4.21L224,33.22a1,1,0,0,0-1.34-1.15L20,111.38A6.23,6.23,0,0,0,21,123.3Z" />
+      <line x1="80" y1="134.87" x2="223.41" y2="32.09" />
+      <path d="M124.37,173.78,93.76,205.54A8,8,0,0,1,80,200V134.87" />
+    </svg>
+  );
+}
+function CloudWarningIcon({ size = 24, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="currentColor" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16">
+      <path d="M80,128a80,80,0,1,1,80,80H72A56,56,0,1,1,85.92,97.74" fill="none" />
+      <line x1="160" y1="128" x2="160" y2="88" fill="none" />
+      <circle cx="160" cy="164" r="12" stroke="none" />
+    </svg>
+  );
+}
+
 // Muted, ink-toned register (all pulled to the same low-chroma family as the
 // hunter brand color), rebuilt around the forest-green + gold identity.
 // OFF intentionally reuses the brand's own pale-sage accent (#98B5A1) since
@@ -276,7 +313,7 @@ export default function App() {
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
-            <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
+            <RocketLogo size={28} className="text-hunter-400 shrink-0" />
             <div>
               <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
               <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
@@ -295,16 +332,16 @@ export default function App() {
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3 text-white">
-              <CalendarDays className="w-5 h-5 text-hunter-400 shrink-0" />
+              <RocketLogo size={28} className="text-hunter-400 shrink-0" />
               <div>
                 <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDays size={15} /> Calendar</button>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
               <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
-                <Users size={15} /> Manager
+                <TelegramLogoIcon size={15} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
             </div>
@@ -589,7 +626,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <AlertTriangle size={13} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
+            <CloudWarningIcon size={13} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
             <SectionLabel>Leave Balance Summary</SectionLabel>
             <span className="text-xs text-slate-400 normal-case">{currentYear}</span>
           </div>
