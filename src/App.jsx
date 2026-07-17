@@ -12,10 +12,33 @@ import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClie
 // Custom icons (not in @phosphor-icons/react as imported, or a specific
 // variant of one that is) -- same size/className API as the package icons
 // so they drop into existing call sites unchanged.
-function RocketLogo({ size = 24, className = "" }) {
+function BeachCalendarLogo({ size = 24, className = "" }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="currentColor">
-      <path d="M152,224a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h32A8,8,0,0,1,152,224Zm71.62-68.17-12.36,55.63a16,16,0,0,1-25.51,9.11L158.51,200h-61L70.25,220.57a16,16,0,0,1-25.51-9.11L32.38,155.83a16.09,16.09,0,0,1,3.32-13.71l28.56-34.26a123.07,123.07,0,0,1,8.57-36.67c12.9-32.34,36-52.63,45.37-59.85a16,16,0,0,1,19.6,0c9.34,7.22,32.47,27.51,45.37,59.85a123.07,123.07,0,0,1,8.57,36.67l28.56,34.26A16.09,16.09,0,0,1,223.62,155.83Zm-139.23,34Q68.28,160.5,64.83,132.16L48,152.36,60.36,208l.18-.13ZM140,100a12,12,0,1,0-12,12A12,12,0,0,0,140,100Zm68,52.36-16.83-20.2q-3.42,28.28-19.56,57.69l23.85,18,.18.13Z" />
+    <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="14">
+      {/* calendar frame + spiral rings */}
+      <rect x="24" y="88" width="208" height="144" rx="18" />
+      <line x1="24" y1="128" x2="232" y2="128" />
+      <rect x="54" y="44" width="20" height="56" rx="10" />
+      <rect x="118" y="44" width="20" height="56" rx="10" />
+      <rect x="182" y="44" width="20" height="56" rx="10" />
+      {/* sun */}
+      <circle cx="176" cy="168" r="14" />
+      <line x1="176" y1="140" x2="176" y2="150" />
+      <line x1="176" y1="186" x2="176" y2="196" />
+      <line x1="204" y1="168" x2="194" y2="168" />
+      <line x1="158" y1="168" x2="148" y2="168" />
+      <line x1="196" y1="148" x2="189" y2="155" />
+      <line x1="163" y1="181" x2="156" y2="188" />
+      <line x1="156" y1="148" x2="163" y2="155" />
+      <line x1="189" y1="181" x2="196" y2="188" />
+      {/* umbrella */}
+      <path d="M58,182 Q98,138 138,182" />
+      <line x1="98" y1="150" x2="106" y2="212" />
+      <path d="M106,212 Q112,222 118,220" />
+      <path d="M90,222 Q95,228 100,222" />
+      {/* dunes */}
+      <path d="M32,232 Q76,182 128,232" />
+      <path d="M84,232 Q152,168 224,232" />
     </svg>
   );
 }
@@ -313,7 +336,7 @@ export default function App() {
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
-            <RocketLogo size={28} className="text-white shrink-0" />
+            <BeachCalendarLogo size={34} className="text-white shrink-0" />
             <div>
               <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
               <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
@@ -332,7 +355,7 @@ export default function App() {
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3 text-white">
-              <RocketLogo size={28} className="text-white shrink-0" />
+              <BeachCalendarLogo size={34} className="text-white shrink-0" />
               <div>
                 <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
