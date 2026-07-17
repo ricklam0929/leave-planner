@@ -14,16 +14,16 @@
 - **Anti-references:** BambooHR/Workday (enterprise bloat), Notion-adjacent tools (pastel/playful)
 
 ## Typography
-- **Display/Hero:** Lemon Milk — bold geometric display face, used for headers, nav tabs, buttons. Commercial license (Marsnev); self-hosted via `@font-face` in `src/index.css`, files in `/public/fonts`. Falls back to Bebas Neue (still loaded from Google Fonts) if it ever fails to load. Sized and tracked conservatively (`tracking-normal`, one step down from the initial rebrand pass) — Lemon Milk's letterforms aren't condensed like Bebas Neue's, so it reads larger than other display faces at the same size/tracking.
-- **Body:** Raleway — elegant geometric sans with distinctive character, clear at small sizes. Used for labels, descriptions, form inputs, data/tables.
-- **UI/Labels:** Raleway 600 weight
-- **Loading:** Google Fonts (`Raleway:wght@400;500;600;700`) + self-hosted Lemon Milk
+- **Display/Hero:** Typo Grotesk Bold — bold grotesque display face, used for headers, nav tabs, buttons, all uppercase with `tracking-normal`. Demo/personal license; self-hosted via `@font-face` in `src/index.css`, file in `/public/fonts`. No fallback family loaded — if the file fails, the browser's default sans-serif renders instead.
+- **Body:** Bricolage Grotesque — variable grotesque (opsz 12-96, wght 400-800), used for the app root font, labels, descriptions, general UI text.
+- **Data/Numbers:** Google Sans Code — monospace, used specifically for numeric values that benefit from tabular alignment (calendar day numbers, AL/PH/CCL balance counts, day-capacity indicators like "2/2"). Not used for prose.
+- **Loading:** Google Fonts (`Bricolage+Grotesque:opsz,wght@12..96,400..800` + `Google+Sans+Code:wght@400;500;600;700`) + self-hosted Typo Grotesk.
 - **Scale:** Fixed rem, not fluid. Tight 1.125-1.2 ratio.
-  - Display: 16-20px (Lemon Milk, nav/buttons), 18-20px (H1)
-  - H2: 14px (Lemon Milk, month headers)
-  - Body: 14px (Raleway)
-  - Label: 12px 600wt uppercase (Raleway)
-  - Small/timestamp: 10-11px (Raleway)
+  - Display: 12-16px (Typo Grotesk, nav/buttons, uppercase), 16-18px (H1)
+  - H2: 14px (Typo Grotesk, month headers)
+  - Body: 14px (Bricolage Grotesque)
+  - Data: 10-14px (Google Sans Code, tabular numerals)
+  - Small/timestamp: 10-11px (Bricolage Grotesque)
 
 ## Color
 - **Approach:** Restrained — deep forest green primary for authority, neutrals with green tint, warm gold as the singular non-green accent
@@ -69,13 +69,14 @@
 
 ## Components
 All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/tags are fully rounded.
-- **Buttons:** Lemon Milk display font, letter-spacing 0.06em. Primary (hunter-700 bg), secondary (border only), danger (red border), ghost (text only). 2px radius.
-- **Inputs:** Raleway 14px, 1px border, 2px radius, hunter focus ring (#589D6F, in index.css).
+- **Buttons:** Typo Grotesk display font, uppercase, `tracking-normal`. Primary (hunter-700 bg), secondary (border only), danger (red border), ghost (text only). 2px radius.
+- **Inputs:** Bricolage Grotesque 14px, 1px border, 2px radius, hunter focus ring (#589D6F, in index.css).
 - **Cards/Panels:** White surface, 1px slate border, 2px radius, subtle `shadow-sm` only.
-- **Chips:** Leave type color bg, white text, pill radius, 10-11px Raleway bold.
+- **Chips:** Leave type color bg, white text, pill radius, 10-11px Bricolage Grotesque bold.
 - **Modals:** Fixed overlay, white surface, 2px radius, plain `bg-black/40` scrim (no backdrop blur), Esc + backdrop-click to close.
 - **Toast:** Slate-800 bg, white text, 2px radius, fixed bottom-center. 3s auto-dismiss, or 5s with an inline Undo action for reversible bulk/destructive commits.
 - **Calendar label markers:** PH labels use the brand gold accent (#E8B14D); event labels use a vivid violet (#7C3AED) — deliberately not part of the green/gold family so a day-level marker never reads as just another leave chip. Distinct from leave-type chips.
+- **Icons:** `@phosphor-icons/react` for standard actions (Plus, X, Lock, Trash, etc.), plus a handful of hand-inlined SVGs in `App.jsx` for icons the installed package doesn't cover in the needed variant: the header logo (`BeachCalendarLogo`), Calendar nav (`CalendarDuotoneIcon`), Manager nav (`TelegramLogoIcon`), and the Leave Balance Summary warning (`CloudWarningIcon`). Inlined icons match the package's `size`/`className` prop API so they drop into existing call sites unchanged.
 
 ## Design Principles
 1. **The calendar is the hero.** All other UI serves the 2-month grid.
@@ -93,3 +94,5 @@ All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/ta
 | 2026-06-28 | Restrained color strategy | Color is information (leave types), never decoration. One accent (hunter green) for authority. |
 | 2026-07-06 | Rebrand: hunter scale rebuilt around #183F26/#306F44/#98B5A1, gold accent #E8B14D added, Bebas Neue -> Lemon Milk, Montserrat -> Instrument Sans | User-directed identity refresh. Deeper forest green + gold reads warmer/more premium than the original slate-leaning green. Lemon Milk needs a commercial license per-seat; self-hosted with a Bebas Neue fallback so the app degrades gracefully until the licensed files are supplied. |
 | 2026-07-08 | Fixed 640-1024px calendar dead zone (2-col breakpoint sm->lg), contrast fixes (header subtitle, day-capacity text), 44px nav touch targets, Lemon Milk sized down + detracked (reads large uncondensed vs Bebas Neue), body font Instrument Sans -> Raleway | Post-rebrand critique pass + user feedback that Lemon Milk still read oversized after the first size pass. |
+| 2026-07-1x | Typography iterated again: Lemon Milk -> Familjen Grotesk+Public Sans -> Typo Grotesk Bold+Tenor Sans -> Typo Grotesk Bold+Bricolage Grotesque, plus Google Sans Code added as a dedicated monospace for numeric data (balances, day-capacity counts). Nav/action buttons uppercased and shrunk to 40px height (below the 44px touch-target guideline set 07-08 — a deliberate density trade-off, not an oversight). | Iterative taste pass landing on the current pairing; monospace numerals read more precise for balance/capacity data than the body face. |
+| 2026-07-18 | Icon set overhaul: favicon and header logo replaced twice (calendar glyph -> rocket -> hand-built beach-calendar icon matching a reference image), Calendar/Manager nav icons and Leave Balance Summary warning icon swapped to a user-supplied Phosphor variant set. Four icons not in the installed package are inlined as local components (`BeachCalendarLogo`, `CalendarDuotoneIcon`, `TelegramLogoIcon`, `CloudWarningIcon`). Removed orphaned `public/icons.svg` (an unused Bluesky icon sprite, unrelated to this app). | User-directed brand refresh toward a beach/leave visual motif. |
