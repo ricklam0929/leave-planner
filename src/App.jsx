@@ -1298,16 +1298,16 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
   const totalAlerts = pendingApprovals;
 
   if (!authed) return (
-    <div className="max-w-sm mx-auto mt-10">
-      <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-hunter-900 p-4 flex items-center gap-3">
-          <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
-          <div>
-            <div className="font-semibold text-white tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Manager Login</div>
-            <div className="text-xs text-hunter-200/80">Access team management tools</div>
-          </div>
+    <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-hunter-900 p-4 flex items-center gap-3">
+        <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
+        <div>
+          <div className="font-semibold text-white tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Manager Login</div>
+          <div className="text-xs text-hunter-200/80">Access team management tools</div>
         </div>
-        <div className="p-5">
+      </div>
+      <div className="p-5 min-h-[240px] flex items-center justify-center">
+        <div className="w-full max-w-sm">
           <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
           {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
           <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-all flex items-center justify-center gap-1.5" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><SignIn size={15} />Log in</button>
