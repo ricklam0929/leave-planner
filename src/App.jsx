@@ -336,7 +336,7 @@ export default function App() {
       <div className="max-w-6xl mx-auto">
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
-            <BeachCalendarLogo size={34} className="text-white shrink-0" />
+            <BeachCalendarLogo size={44} className="text-white shrink-0" />
             <div>
               <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
               <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
@@ -355,7 +355,7 @@ export default function App() {
         <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3 text-white">
-              <BeachCalendarLogo size={34} className="text-white shrink-0" />
+              <BeachCalendarLogo size={44} className="text-white shrink-0" />
               <div>
                 <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
                 <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
@@ -1319,9 +1319,9 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
         {/* Tab row with fade-right scroll hint */}
-        <div className="relative flex-1 min-w-0">
+        <div className="relative min-w-0 sm:flex-1">
           <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
             {MANAGER_TABS.map(t => {
               const Icon = t.icon;
@@ -1334,7 +1334,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
             })}
           </div>
         </div>
-        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm font-medium tracking-normal uppercase bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition shrink-0" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><LogOut size={14} />Log Out</button>
+        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-normal uppercase bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition self-end sm:self-auto sm:shrink-0" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><LogOut size={14} />Log Out</button>
       </div>
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
