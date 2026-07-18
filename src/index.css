@@ -13,6 +13,12 @@
 
 html {
   scroll-behavior: smooth;
+  /* Reserve scrollbar space permanently. Without this, short pages (no
+     vertical scrollbar) render ~15px wider than tall pages (scrollbar
+     present) -- the centered max-w-6xl frame then sits a few px further
+     right on short pages than tall ones, felt as the whole page shifting
+     when switching between Calendar (tall) and Manager (short) tabs. */
+  scrollbar-gutter: stable;
 }
 
 input[type="date"] {
