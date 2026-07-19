@@ -69,7 +69,7 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 .animate-overlay {
-  animation: overlayIn 150ms ease-out;
+  animation: overlayIn 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .animate-modal {
@@ -77,7 +77,7 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 .animate-dropdown {
-  animation: slideDown 150ms ease-out;
+  animation: slideDown 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Smooth focus rings */
@@ -115,4 +115,15 @@ button:focus-visible {
     animation-duration: 0s !important;
     transition-duration: 0s !important;
   }
+  /* Gentler, not zero: modals/overlays/dropdowns keep a short opacity-only
+     fade instead of snapping instantly -- movement is what should go under
+     reduced motion, not every bit of visual feedback. */
+  .animate-overlay, .animate-modal, .animate-dropdown {
+    animation: reducedFade 120ms ease !important;
+  }
+}
+
+@keyframes reducedFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

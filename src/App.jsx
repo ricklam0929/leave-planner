@@ -363,8 +363,8 @@ export default function App() {
               </div>
             </div>
             <nav aria-label="Main" className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
                 <TelegramLogoIcon size={15} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
@@ -385,7 +385,7 @@ export default function App() {
       {/* Mobile-only FAB; desktop uses the toolbar button. Fades out while
           scrolling so it never blocks content mid-scroll (see fabVisible). */}
       {view === "calendar" && !anyModalOpen && (
-        <button onClick={() => startRequest()} aria-label="Request Leave" className={`sm:hidden fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg p-3.5 font-semibold text-sm transition-all flex items-center ${fabVisible ? "opacity-100" : "opacity-0 pointer-events-none translate-y-2"}`}>
+        <button onClick={() => startRequest()} aria-label="Request Leave" className={`sm:hidden fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg p-3.5 font-semibold text-sm transition-[opacity,transform,background-color] flex items-center ${fabVisible ? "opacity-100" : "opacity-0 pointer-events-none translate-y-2"}`}>
           <Plus size={18} />
         </button>
       )}
@@ -490,7 +490,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
       ) : (
         <div key={page} className="divide-y divide-slate-50 touch-pan-y" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
           {shown.map((r, i) => (
-            <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 160}ms forwards` }}>
+            <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 60}ms forwards` }}>
               <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
               <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
               {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
@@ -752,7 +752,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
-              className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg}`}
+              className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
                 <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
@@ -964,7 +964,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
         )}
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-all" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
+            <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform]" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
               <Plus size={16} /> Request Leave for this day
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
@@ -1313,7 +1313,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <div className="w-full max-w-sm">
           <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
           {pwError && <div className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
-          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-all flex items-center justify-center gap-1.5" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><SignIn size={15} />Log in</button>
+          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform] flex items-center justify-center gap-1.5" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><SignIn size={15} />Log in</button>
           <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
         </div>
       </div>

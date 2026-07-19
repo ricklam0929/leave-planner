@@ -4,6 +4,14 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  // Gates every `hover:` utility behind `@media (hover: hover) and
+  // (pointer: fine)` at the CSS level. Without this, hover states (used
+  // pervasively across this app -- nav tabs, calendar day cells, buttons)
+  // fire as a stuck highlight on tap on the tablets this app runs on
+  // in-store, since touch devices report a synthetic hover on tap.
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
   theme: {
     extend: {
       colors: {
