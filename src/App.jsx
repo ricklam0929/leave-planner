@@ -489,7 +489,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
           {shown.map((r, i) => (
             <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 160}ms forwards` }}>
               <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
               {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
               {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
               {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
@@ -976,7 +976,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                       <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
                         <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
                           <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition" />
                         </div>
                       </button>
@@ -1027,7 +1027,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                   {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-                  <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                  <span className="text-xs px-2 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
                   {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
@@ -1398,7 +1398,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                 <div key={r.id} className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                   <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
                   <div className="flex-1">
-                    <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                    <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
                       {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
                     </div>
                     {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
@@ -1435,7 +1435,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                     {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                     {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-                    <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
                   </div>
                 );
               })}
@@ -1686,7 +1686,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
           {memberReqs.map(r => (
             <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition">
               <span className="text-slate-500 whitespace-nowrap w-20 shrink-0">{fmtDate(r.date)}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>{r.type}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
               {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected</span>}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
