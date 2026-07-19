@@ -16,8 +16,8 @@
 ## Typography
 - **Display/Hero:** Typo Grotesk Bold — bold grotesque display face, used for headers, nav tabs, buttons, all uppercase with `tracking-normal`. Demo/personal license; self-hosted via `@font-face` in `src/index.css`, file in `/public/fonts`. No fallback family loaded — if the file fails, the browser's default sans-serif renders instead.
 - **Body:** Bricolage Grotesque — variable grotesque (opsz 12-96, wght 400-800), used for the app root font, labels, descriptions, general UI text.
-- **Data/Numbers:** Google Sans Code — monospace, used specifically for numeric values that benefit from tabular alignment (calendar day numbers, AL/PH/CCL balance counts, day-capacity indicators like "2/2"). Not used for prose.
-- **Loading:** Google Fonts (`Bricolage+Grotesque:opsz,wght@12..96,400..800` + `Google+Sans+Code:wght@400;500;600;700`) + self-hosted Typo Grotesk.
+- **Data/Numbers:** Bricolage Grotesque *italic* — numeric data (AL/PH/CCL balance counts, day-capacity "2/2" indicators) is distinguished from prose by italic style, not a separate family. (Replaced the earlier Google Sans Code monospace, which made the page read washed out.)
+- **Loading:** Google Fonts (`Bricolage+Grotesque:ital,opsz,wght@0,12..96,400..800;1,12..96,400..800`) + self-hosted Typo Grotesk.
 - **Scale:** Fixed rem, not fluid. Tight 1.125-1.2 ratio.
   - Display: 12-16px (Typo Grotesk, nav/buttons, uppercase), 16-18px (H1)
   - H2: 14px (Typo Grotesk, month headers)

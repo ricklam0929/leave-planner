@@ -5,7 +5,7 @@ import {
   Plus, X, Users, FileXls as FileSpreadsheet, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
   PencilSimple as Pencil, Trash as Trash2, Key, DownloadSimple as Download, Warning as AlertTriangle,
   ShieldWarning as ShieldAlert, LockOpen as Unlock, Clock, CheckCircle as CheckCircle2, SignOut as LogOut,
-  ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass,
+  ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass, CaretUp as ChevronUp,
 } from "@phosphor-icons/react";
 import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
 
@@ -79,7 +79,7 @@ const LEAVE_TYPES = {
   C:   { label: "C",   full: "Shift C",           bg: "#6B4E36", ink: "#fff" },
   OFF: { label: "OFF", full: "Day Off",            bg: "#98B5A1", ink: "#1F2E22" },
   AL:  { label: "AL",  full: "Annual Leave",       bg: "#31628C", ink: "#fff" },
-  PH:  { label: "PH",  full: "Public Holiday",     bg: "#5F6B3A", ink: "#fff" },
+  PH:  { label: "PH",  full: "Public Holiday",     bg: "#4C4F82", ink: "#fff" },
   BL:  { label: "BL",  full: "Birthday Leave",     bg: "#B08A3D", ink: "#241A06" },
   CCL: { label: "CCL", full: "Child Care Leave",   bg: "#8C5F76", ink: "#fff" },
   RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#A34E3C", ink: "#fff" },
@@ -631,30 +631,30 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
           <div className="mb-1 w-full"><SectionLabel>Leave types</SectionLabel></div>
           {LEAVE_KEYS.map(k => (
-            <div key={k} className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-100 rounded-full px-2.5 py-1">
+            <div key={k} className="flex items-center gap-1.5 text-xs rounded-full border px-2.5 py-1" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}1A` }}>
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
-              <span className="text-slate-600 font-medium">{k} <span className="text-slate-400 font-normal">{LEAVE_TYPES[k].full}</span></span>
+              <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-500 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
           ))}
           <span className="text-xs text-slate-400 ml-auto">0/2 on calendar = slots used / max per day (set in Settings)</span>
         </div>
         <div className="sm:hidden flex items-center gap-1 px-1 flex-wrap">
           {LEAVE_KEYS.map(k => (
-            <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k} {LEAVE_TYPES[k].full}</span>
+            <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}1A`, color: "#091A0F" }}>{k} {LEAVE_TYPES[k].full}</span>
           ))}
         </div>
       </div>
 
       {/* AL Summary Dashboard */}
       <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-4 py-3 bg-hunter-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CloudWarningIcon size={13} className={warnCount > 0 ? "text-hunter-500" : "text-slate-300"} />
-            <SectionLabel>Leave Balance Summary</SectionLabel>
-            <span className="text-xs text-slate-400 normal-case">{currentYear}</span>
+            <CloudWarningIcon size={13} className={warnCount > 0 ? "text-hunter-300" : "text-hunter-400"} />
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-white tracking-wide uppercase">Leave Balance Summary</span>
+            <span className="text-xs text-hunter-300 normal-case">{currentYear}</span>
           </div>
           {warnCount > 0 && (
-            <span className="text-xs font-medium bg-hunter-50 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">
+            <span className="text-xs font-medium bg-white/10 text-white border border-hunter-500 rounded-full px-2 py-0.5">
               {warnCount} staff with &gt;3 days unplanned
             </span>
           )}
@@ -668,7 +668,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
-                <div className="text-xs text-slate-600">{m.h2Remaining > 0 ? <><span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.h2Remaining}</span> days still needed · </> : ""}<span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.h1Used + m.h2Used}</span> of <span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.alTotal}</span> AL days taken</div>
+                <div className="text-xs text-slate-600">{m.h2Remaining > 0 ? <><span style={{ fontStyle: "italic" }}>{m.h2Remaining}</span> days still needed · </> : ""}<span style={{ fontStyle: "italic" }}>{m.h1Used + m.h2Used}</span> of <span style={{ fontStyle: "italic" }}>{m.alTotal}</span> AL days taken</div>
               </div>
               {/* Balance pills */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -676,9 +676,9 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   m.warn ? "bg-hunter-100 text-hunter-700 border border-hunter-200" :
                   m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
-                }`} style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.alLeft} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620", fontFamily: "'Google Sans Code', monospace" } : { fontFamily: "'Google Sans Code', monospace" }}>{m.phLeft} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B", fontFamily: "'Google Sans Code', monospace" } : { fontFamily: "'Google Sans Code', monospace" }}>{m.cclLeft} CCL</div>}
+                }`} style={{ fontStyle: "italic" }}>{m.alLeft} AL</div>
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phLeft} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — H2 progress toward target */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -688,7 +688,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                     style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
                   />
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.h2Used >= m.h2Target ? <><CheckCircle2 size={10} />done</> : <><span style={{ fontFamily: "'Google Sans Code', monospace" }}>{m.h2Remaining}</span> left</>}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.h2Used >= m.h2Target ? <><CheckCircle2 size={10} />done</> : <><span style={{ fontStyle: "italic" }}>{m.h2Remaining}</span> left</>}</div>
               </div>
             </div>
           ))}
@@ -704,8 +704,8 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="hidden sm:flex px-3 py-2 bg-slate-100 border-b border-slate-200 font-semibold text-sm text-slate-700 items-center gap-1.5 tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
-        {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-slate-500" />}
+      <div className="hidden sm:flex px-3 py-2 bg-hunter-700 font-semibold text-sm text-white items-center gap-1.5 tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
+        {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-hunter-300" />}
       </div>
       <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
         {DAY_NAMES.map(d => <div key={d} className="text-center py-1 font-medium">{d}</div>)}
@@ -752,7 +752,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
               className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-all ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
-                <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`} style={{ fontFamily: "'Google Sans Code', monospace" }}>
+                <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
                   {date.getDate()}
                 </div>
                 <div className="flex items-center gap-0.5">
@@ -776,7 +776,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={name} className="text-[9px] leading-tight px-0.5 py-0.5 rounded font-medium line-clamp-2 break-words" style={{ backgroundColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", color: LEAVE_TYPES[r.type]?.ink || "#fff" }}>
+                    <div key={r.id} title={name} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border line-clamp-2 break-words font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>
                       {name.length > 26 ? name.slice(0, 25) + "…" : name}
                     </div>
                   );
@@ -787,7 +787,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
               {/* Slot counter — plain text with separator line */}
               {inMonth && (
                 <div className="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-400"}`} style={{ fontFamily: "'Google Sans Code', monospace" }}>
+                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-400"}`} style={{ fontStyle: "italic" }}>
                     {Math.min(used, max)}/{max}{used >= max ? " full" : ""}
                   </span>
                   {used > max && (
@@ -1465,18 +1465,30 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
   function removeMember(id) { const pm = members, pr = requests; const name = members.find(m => m.id === id)?.name || "Member"; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); if (showToast) showToast(`${name} removed`, () => { updateMembers(pm); updateRequests(pr); }); }
+  function moveMember(id, dir) {
+    const i = members.findIndex(m => m.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= members.length) return;
+    const next = [...members];
+    [next[i], next[j]] = [next[j], next[i]];
+    updateMembers(next);
+  }
   const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Users size={16} className="text-hunter-600" />Team Members ({currentYear})</div>
       <div className="space-y-2">
-        {members.map(m => {
+        {members.map((m, i) => {
           const au = alUsed(m.id, currentYear); const pu = phUsed(m.id, currentYear); const cu = cclUsed(m.id, currentYear);
           const ar = Math.max((m.alBalance || 0) - au, 0); const pr = Math.max((m.phBalance || 0) - pu, 0); const cr = Math.max((m.cclBalance || 0) - cu, 0);
           const reqCount = requests.filter(r => r.memberId === m.id).length;
           return (
             <div key={m.id} className="border border-slate-100 rounded-sm p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
+                <div className="flex flex-col shrink-0 -my-1">
+                  <button onClick={() => moveMember(m.id, -1)} disabled={i === 0} aria-label={`Move ${m.name} up`} className="p-0.5 rounded-sm text-slate-400 hover:text-hunter-700 hover:bg-hunter-50 disabled:opacity-20 disabled:pointer-events-none transition"><ChevronUp size={14} /></button>
+                  <button onClick={() => moveMember(m.id, 1)} disabled={i === members.length - 1} aria-label={`Move ${m.name} down`} className="p-0.5 rounded-sm text-slate-400 hover:text-hunter-700 hover:bg-hunter-50 disabled:opacity-20 disabled:pointer-events-none transition"><ChevronDown size={14} /></button>
+                </div>
                 <div className="flex-1 font-medium text-slate-700 text-sm min-w-[100px]">{m.name}</div>
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
                   <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-hunter-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> Keyholder
