@@ -334,7 +334,7 @@ export default function App() {
   if (!loaded) return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       <div className="max-w-6xl mx-auto">
-        <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
+        <header className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
             <BeachCalendarLogo size={44} className="text-white shrink-0" />
             <div>
@@ -342,7 +342,7 @@ export default function App() {
               <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
             </div>
           </div>
-        </div>
+        </header>
         <CalendarSkeleton />
       </div>
     </div>
@@ -350,9 +350,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:text-hunter-900 focus:rounded-sm focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">Skip to content</a>
       {loadError && <div className="mb-3 text-sm text-hunter-700 bg-hunter-50 border border-hunter-200 rounded-sm p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
-        <div className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
+        <header className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3 text-white">
               <BeachCalendarLogo size={44} className="text-white shrink-0" />
@@ -361,18 +362,20 @@ export default function App() {
                 <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
               </div>
             </div>
-            <div className="flex gap-2">
+            <nav aria-label="Main" className="flex gap-2">
               <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
               <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-all active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
                 <TelegramLogoIcon size={15} /> Manager
                 {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
               </button>
-            </div>
+            </nav>
           </div>
-        </div>
+        </header>
 
-        {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
-        {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
+        <main id="main-content">
+          {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
+          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
+        </main>
       </div>
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} showToast={showToast} />}
