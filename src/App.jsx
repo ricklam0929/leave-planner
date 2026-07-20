@@ -231,8 +231,18 @@ export default function App() {
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [toast, setToast] = useState(null);
+  const [toastExiting, setToastExiting] = useState(false);
   const toastTimer = useRef(null);
-  function showToast(msg, onUndo = null) { if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg, onUndo }); toastTimer.current = setTimeout(() => setToast(null), onUndo ? 5000 : 3000); }
+  const toastExitTimer = useRef(null);
+  function showToast(msg, onUndo = null) {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (toastExitTimer.current) clearTimeout(toastExitTimer.current);
+    setToastExiting(false);
+    setToast({ msg, onUndo });
+    const duration = onUndo ? 5000 : 3000;
+    toastExitTimer.current = setTimeout(() => setToastExiting(true), duration - 200);
+    toastTimer.current = setTimeout(() => setToast(null), duration);
+  }
 
   // Mobile FAB hides while actively scrolling so it can never sit over
   // content mid-scroll (a fixed-position FAB will otherwise transiently
@@ -366,7 +376,7 @@ export default function App() {
               <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
               <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
                 <TelegramLogoIcon size={15} /> Manager
-                {totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
+                {totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
               </button>
             </nav>
           </div>
@@ -390,7 +400,7 @@ export default function App() {
         </button>
       )}
 
-      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 motion-safe:animate-[fadeIn_200ms_ease-out]">
+      {toast && <div className={`fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${toastExiting ? "opacity-0 translate-y-1" : "opacity-100 translate-y-0 motion-safe:animate-[fadeIn_200ms_ease-out]"}`}>
         <span>{toast.msg}</span>
         {toast.onUndo && <button onClick={() => { toast.onUndo(); setToast(null); }} className="font-semibold text-hunter-300 hover:text-white underline underline-offset-2 flex items-center gap-1"><ArrowCounterClockwise size={13} />Undo</button>}
       </div>}
@@ -579,7 +589,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     <div>
       {/* Your requests — sits above the calendar so the claimed identity is the
           first thing seen; rotates through the list 3 lines at a time. */}
-      {meMember && <YourRequestsCard key={meMember.id} meMember={meMember} requests={requests} onSwitchUser={onSwitchUser} />}
+      {meMember && <div key={meMember.id} style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><YourRequestsCard meMember={meMember} requests={requests} onSwitchUser={onSwitchUser} /></div>}
 
       {/* Nav + legend bar */}
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
@@ -1331,7 +1341,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
               return (
                 <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-normal uppercase transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
                   <Icon size={14} />{t.label}
-                  {t.id === "reports" && totalAlerts > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow">{totalAlerts}</span>}
+                  {t.id === "reports" && totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
                 </button>
               );
             })}
@@ -1366,11 +1376,22 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   else { ds = `Overdue by ${-due} day${-due !== 1 ? "s" : ""}`; dc = "text-hunter-800"; db = "bg-hunter-50 border-hunter-200"; }
   const pappr = requests.filter(r => r.status === "pending");
   const [selAppr, setSelAppr] = useState(new Set());
+  const [removingIds, setRemovingIds] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
-  function approveSelected() { const prev = requests; const n = selAppr.size; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }
-  function rejectSelected(reason) { const prev = requests; const n = selAppr.size; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`, () => updateRequests(prev)); }
-  function rejectOne(id, reason) { const prev = requests; updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected", () => updateRequests(prev)); }
-  function approveAll() { const prev = requests; const n = pappr.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); setSelAppr(new Set()); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }
+  // Plays the row-collapse exit (200ms) before the actual mutation lands,
+  // so approve/reject reads as a considered removal instead of an instant
+  // snap-and-jump for the rows still below it.
+  function removeWithAnim(ids, mutate) {
+    setRemovingIds(prev => new Set([...prev, ...ids]));
+    setTimeout(() => {
+      mutate();
+      setRemovingIds(prev => { const n = new Set(prev); ids.forEach(id => n.delete(id)); return n; });
+    }, 200);
+  }
+  function approveSelected() { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
+  function rejectSelected(reason) { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
+  function rejectOne(id, reason) { removeWithAnim([id], () => { const prev = requests; updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected", () => updateRequests(prev)); }); }
+  function approveAll() { const ids = pappr.map(r => r.id); removeWithAnim(ids, () => { const prev = requests; const n = ids.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
@@ -1397,20 +1418,25 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
             {pappr.map(r => {
               const m = members.find(mm => mm.id === r.memberId);
               const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x));
+              const removing = removingIds.has(r.id);
               return (
-                <div key={r.id} className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
-                  <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
-                  <div className="flex-1">
-                    <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
-                      {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
-                    </div>
-                    {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
-                    <div className="text-xs text-slate-400">
-                      {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
+                <div key={r.id} className="grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ gridTemplateRows: removing ? "0fr" : "1fr", opacity: removing ? 0 : 1 }}>
+                  <div className="overflow-hidden">
+                    <div className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
+                      <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
+                      <div className="flex-1">
+                        <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+                          {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
+                        </div>
+                        {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
+                        <div className="text-xs text-slate-400">
+                          {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
+                        </div>
+                      </div>
+                      <button onClick={() => removeWithAnim([r.id], () => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x)))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
+                      <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
                     </div>
                   </div>
-                  <button onClick={() => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                  <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
                 </div>
               );
             })}
