@@ -394,7 +394,7 @@ export default function App() {
 
         <main id="main-content">
           {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
-          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
+          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
         </main>
       </div>
 
@@ -570,28 +570,36 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
 
   // Leave balance summary
   const currentYear = new Date().getFullYear();
-  const h2Members = useMemo(() => members.map(m => {
-    const alTotal = m.alBalance || 0;
-    const h1Used = requests.filter(r =>
-      r.memberId === m.id && r.type === "AL" && isApproved(r) &&
-      r.date >= `${currentYear}-01-01` && r.date <= `${currentYear}-06-30`
-    ).length;
-    const h2Target = Math.max(alTotal - h1Used, 0);
-    const h2Used = requests.filter(r =>
-      r.memberId === m.id && r.type === "AL" && isApproved(r) &&
-      r.date >= `${currentYear}-07-01` && r.date <= `${currentYear}-12-31`
-    ).length;
-    const alLeft = Math.max(alTotal - h1Used - h2Used, 0);
-    const h2Remaining = Math.max(h2Target - h2Used, 0);
-    const warn = h2Remaining > 3;
-    const phTotal = m.phBalance || 0;
-    const phUsedN = requests.filter(r => r.memberId === m.id && r.type === "PH" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
-    const phLeft = Math.max(phTotal - phUsedN, 0);
+  const h2Members = useMemo(() => {
+    // Days already sitting in the pipeline (approved or pending) for months
+    // the calendar hasn't locked for editing yet -- mirrors the same
+    // calculation in the Manager > Team Members panel.
+    function plannedAhead(memberId, type) {
+      return requests.filter(r => {
+        if (r.memberId !== memberId || r.type !== type || r.status === "rejected") return false;
+        if (!r.date.startsWith(String(currentYear))) return false;
+        const d = parseDateStr(r.date);
+        return !isMonthLocked(d.getFullYear(), d.getMonth());
+      }).length;
+    }
+    return members.map(m => {
+    // Actual balance falls back to the Initial Allocation until the manager
+    // sets it explicitly (see Team Members panel for the same fallback).
+    const alActual = Number(m.alActual ?? m.alBalance) || 0;
+    const phActual = Number(m.phActual ?? m.phBalance) || 0;
+    const alPlanned = plannedAhead(m.id, "AL");
+    const phPlanned = plannedAhead(m.id, "PH");
+    const alToRequest = alActual - alPlanned;
+    const phToRequest = phActual - phPlanned;
+    const warn = alToRequest > 3;
+    const alOver = alToRequest < 0;
+    const phOver = phToRequest < 0;
     const cclTotal = m.cclBalance || 0;
     const cclUsedN = requests.filter(r => r.memberId === m.id && r.type === "CCL" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
     const cclLeft = Math.max(cclTotal - cclUsedN, 0);
-    return { ...m, alTotal, h1Used, h2Target, h2Used, h2Remaining, alLeft, warn, phTotal, phUsedN, phLeft, cclTotal, cclUsedN, cclLeft };
-  }).sort((a, b) => b.h2Remaining - a.h2Remaining || b.alLeft - a.alLeft), [members, requests, currentYear]);
+    return { ...m, alActual, phActual, alPlanned, phPlanned, alToRequest, phToRequest, warn, alOver, phOver, cclTotal, cclUsedN, cclLeft };
+    }).sort((a, b) => b.alToRequest - a.alToRequest);
+  }, [members, requests, currentYear]);
 
   const warnCount = h2Members.filter(m => m.warn).length;
 
@@ -687,31 +695,36 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           {h2Members.map(m => (
             <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-hunter-50/50" : ""}`}>
               {/* Warning indicator */}
-              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.warn ? "#306F44" : m.alLeft === 0 ? "#94A3B8" : "#CBD5E1" }}></div>
+              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.alOver ? "#DC2626" : m.warn ? "#306F44" : m.alToRequest === 0 ? "#94A3B8" : "#CBD5E1" }}></div>
               {/* Name */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
-                <div className="text-xs text-slate-600">{m.h2Remaining > 0 ? <><span style={{ fontStyle: "italic" }}>{m.h2Remaining}</span> days still needed · </> : ""}<span style={{ fontStyle: "italic" }}>{m.h1Used + m.h2Used}</span> of <span style={{ fontStyle: "italic" }}>{m.alTotal}</span> AL days taken</div>
+                <div className="text-xs text-slate-600">
+                  <span style={{ fontStyle: "italic" }}>{m.alActual}</span> AL to clear · <span style={{ fontStyle: "italic" }}>{m.alPlanned}</span> planned ahead · {m.alOver
+                    ? <span className="text-red-500 font-semibold">{-m.alToRequest} over-plotted</span>
+                    : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> still to request</>}
+                </div>
               </div>
               {/* Balance pills */}
               <div className="flex items-center gap-1.5 shrink-0">
                 <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${
+                  m.alOver ? "bg-red-50 text-red-600 border border-red-200" :
                   m.warn ? "bg-hunter-100 text-hunter-700 border border-hunter-200" :
-                  m.alLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
+                  m.alToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
-                }`} style={{ fontStyle: "italic" }}>{m.alLeft} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.phLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phLeft} PH</div>
+                }`} style={{ fontStyle: "italic" }}>{m.alToRequest} AL</div>
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
                 {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
               </div>
-              {/* Progress bar — H2 progress toward target */}
+              {/* Progress bar — how much of the Actual balance is already planned ahead */}
               <div className="w-20 shrink-0 hidden sm:block">
                 <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${m.h2Used >= m.h2Target ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
-                    style={{ width: `${Math.min((m.h2Used / Math.max(m.h2Target, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
+                    className={`h-full rounded-full ${m.alOver ? "bg-red-500" : m.alToRequest === 0 ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
+                    style={{ width: `${Math.min((m.alPlanned / Math.max(m.alActual, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
                   />
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.h2Used >= m.h2Target ? <><CheckCircle2 size={10} />done</> : <><span style={{ fontStyle: "italic" }}>{m.h2Remaining}</span> left</>}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.alToRequest === 0 ? <><CheckCircle2 size={10} />done</> : m.alOver ? <span className="text-red-500 font-semibold">over</span> : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> left</>}</div>
               </div>
             </div>
           ))}
@@ -1316,7 +1329,7 @@ const MANAGER_TABS = [
   { id: "log", label: "All Requests", icon: ClipboardList },
 ];
 
-function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, alUsed, phUsed, cclUsed, currentYear, pendingApprovals, showToast }) {
+function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, currentYear, pendingApprovals, showToast }) {
   const [tab, setTab] = useState("reports");
   const totalAlerts = pendingApprovals;
 
@@ -1362,7 +1375,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
           {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
-          {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
+          {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} members={members} updateMembers={updateMembers} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
           {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
@@ -1487,7 +1500,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
 }
 
 // ---------- Team Members ----------
-function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, phUsed, cclUsed, currentYear, labels, showToast }) {
+function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, currentYear, labels, showToast }) {
   const [newName, setNewName] = useState("");
   const [newAl, setNewAl] = useState(14);
   function addMember() {
@@ -1515,16 +1528,11 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
       return !isMonthLocked(d.getFullYear(), d.getMonth());
     }).length;
   }
-  // Approved-only, restricted to already-locked (past/current) months --
-  // the portion of "used" that's fully committed and can't move.
-  function usedLocked(memberId, type) {
-    return requests.filter(r => {
-      if (r.memberId !== memberId || r.type !== type || !isApproved(r)) return false;
-      if (!r.date.startsWith(String(currentYear))) return false;
-      const d = parseDateStr(r.date);
-      return isMonthLocked(d.getFullYear(), d.getMonth());
-    }).length;
-  }
+  // Actual balance falls back to the Initial Allocation until the manager
+  // explicitly sets it -- otherwise every existing member would show 0 the
+  // moment this field shipped, instead of "same as their allocation so far".
+  function alActualOf(m) { return Number(m.alActual ?? m.alBalance) || 0; }
+  function phActualOf(m) { return Number(m.phActual ?? m.phBalance) || 0; }
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
   function removeMember(id) { const pm = members, pr = requests; const name = members.find(m => m.id === id)?.name || "Member"; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); if (showToast) showToast(`${name} removed`, () => { updateMembers(pm); updateRequests(pr); }); }
@@ -1548,17 +1556,17 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Users size={16} className="text-hunter-600" />Team Members ({currentYear})</div>
       <div className="space-y-2">
         {members.map((m, i) => {
-          const au = alUsed(m.id, currentYear); const pu = phUsed(m.id, currentYear); const cu = cclUsed(m.id, currentYear);
-          const ar = Math.max((m.alBalance || 0) - au, 0); const pr = Math.max((m.phBalance || 0) - pu, 0); const cr = Math.max((m.cclBalance || 0) - cu, 0);
+          const cu = cclUsed(m.id, currentYear);
+          const cr = Math.max((m.cclBalance || 0) - cu, 0);
           const reqCount = requests.filter(r => r.memberId === m.id).length;
-          // Plan-balance headroom left for months not yet locked, vs. what's
-          // already sitting in that pipeline (approved or pending) -- catches
-          // both over-plotting (planned ahead exceeds what's left to give)
-          // and under-planning (lots of remaining balance, nothing booked).
+          // Remaining = what's actually left (Actual balance) minus what's
+          // already sitting in the future pipeline (approved or pending in
+          // months not yet locked) -- this is the number staff see when
+          // deciding whether they can request more AL/PH ahead.
           const alPlanned = plannedAhead(m.id, "AL"); const phPlanned = plannedAhead(m.id, "PH");
-          const alRemainAhead = Math.max((m.alBalance || 0) - usedLocked(m.id, "AL"), 0);
-          const phRemainAhead = Math.max((m.phBalance || 0) - usedLocked(m.id, "PH"), 0);
-          const alOver = alPlanned > alRemainAhead; const phOver = phPlanned > phRemainAhead;
+          const alActual = alActualOf(m); const phActual = phActualOf(m);
+          const alRemaining = alActual - alPlanned; const phRemaining = phActual - phPlanned;
+          const alOver = alRemaining < 0; const phOver = phRemaining < 0;
           return (
             <div key={m.id} className="border border-slate-100 rounded-sm p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
@@ -1576,21 +1584,21 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
               </div>
               <div className="border border-slate-100 rounded-sm overflow-hidden overflow-x-auto custom-scrollbar">
                 <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 px-2 py-1 bg-slate-50 text-[9px] font-semibold text-slate-400 uppercase tracking-wide min-w-[380px]">
-                  <span></span><span>Plan</span><span>Actual</span><span>Planned ahead</span><span>Remaining</span>
+                  <span></span><span title="Initial Allocation">Initial</span><span>Actual</span><span>Planned ahead</span><span>Remaining</span>
                 </div>
                 <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
                   <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>AL</span>
-                  <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title="Plan balance — the target staff plan against" />
-                  <input type="number" value={m.alActual ?? 0} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
+                  <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title="Initial Allocation — the target staff plan against" />
+                  <input type="number" value={alActualOf(m)} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
                   <span className={alOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending AL in months not yet locked">{alPlanned}</span>
-                  <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{ar} left{alOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
+                  <span className={alOver ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{alRemaining} left{alOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
                 <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
                   <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>PH</span>
-                  <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} title="Plan balance — the target staff plan against" />
-                  <input type="number" value={m.phActual ?? 0} onChange={e => updatePhActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
+                  <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} title="Initial Allocation — the target staff plan against" />
+                  <input type="number" value={phActualOf(m)} onChange={e => updatePhActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
                   <span className={phOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending PH in months not yet locked">{phPlanned}</span>
-                  <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{pr} left{phOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
+                  <span className={phOver ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{phRemaining} left{phOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 text-xs mt-2">
