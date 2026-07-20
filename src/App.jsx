@@ -1494,13 +1494,37 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
-    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, cclBalance: 0, isKeyholder: false, passcode: null, order: members.length };
+    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, cclBalance: 0, alActual: Number(newAl) || 0, phActual: phCount, isKeyholder: false, passcode: null, order: members.length };
     updateMembers([...members, m]); setNewName(""); setNewAl(14);
     if (showToast) showToast(`${newName.trim()} added`);
   }
   function updateAlBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alBalance: Number(v) || 0 } : m)); }
   function updatePhBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
   function updateCclBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
+  function updateAlActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alActual: Number(v) || 0 } : m)); }
+  function updatePhActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phActual: Number(v) || 0 } : m)); }
+  // Days already sitting in the pipeline (approved or pending -- neither is
+  // final yet) for months the calendar hasn't locked for editing. Scoped to
+  // currentYear so it doesn't pull in next year's entitlement across the
+  // Dec/Jan boundary.
+  function plannedAhead(memberId, type) {
+    return requests.filter(r => {
+      if (r.memberId !== memberId || r.type !== type || r.status === "rejected") return false;
+      if (!r.date.startsWith(String(currentYear))) return false;
+      const d = parseDateStr(r.date);
+      return !isMonthLocked(d.getFullYear(), d.getMonth());
+    }).length;
+  }
+  // Approved-only, restricted to already-locked (past/current) months --
+  // the portion of "used" that's fully committed and can't move.
+  function usedLocked(memberId, type) {
+    return requests.filter(r => {
+      if (r.memberId !== memberId || r.type !== type || !isApproved(r)) return false;
+      if (!r.date.startsWith(String(currentYear))) return false;
+      const d = parseDateStr(r.date);
+      return isMonthLocked(d.getFullYear(), d.getMonth());
+    }).length;
+  }
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
   function removeMember(id) { const pm = members, pr = requests; const name = members.find(m => m.id === id)?.name || "Member"; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); if (showToast) showToast(`${name} removed`, () => { updateMembers(pm); updateRequests(pr); }); }
@@ -1527,6 +1551,14 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
           const au = alUsed(m.id, currentYear); const pu = phUsed(m.id, currentYear); const cu = cclUsed(m.id, currentYear);
           const ar = Math.max((m.alBalance || 0) - au, 0); const pr = Math.max((m.phBalance || 0) - pu, 0); const cr = Math.max((m.cclBalance || 0) - cu, 0);
           const reqCount = requests.filter(r => r.memberId === m.id).length;
+          // Plan-balance headroom left for months not yet locked, vs. what's
+          // already sitting in that pipeline (approved or pending) -- catches
+          // both over-plotting (planned ahead exceeds what's left to give)
+          // and under-planning (lots of remaining balance, nothing booked).
+          const alPlanned = plannedAhead(m.id, "AL"); const phPlanned = plannedAhead(m.id, "PH");
+          const alRemainAhead = Math.max((m.alBalance || 0) - usedLocked(m.id, "AL"), 0);
+          const phRemainAhead = Math.max((m.phBalance || 0) - usedLocked(m.id, "PH"), 0);
+          const alOver = alPlanned > alRemainAhead; const phOver = phPlanned > phRemainAhead;
           return (
             <div key={m.id} className="border border-slate-100 rounded-sm p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
@@ -1542,25 +1574,30 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
                 {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
                 <ConfirmButton label="Remove" confirmLabel={reqCount > 0 ? `Yes, remove (${reqCount} record${reqCount !== 1 ? 's' : ''} deleted)` : "Yes, remove"} className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-sm hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
               </div>
-              <div className="flex items-center gap-4 flex-wrap text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>
-                  <span className="text-slate-500 font-medium">AL:</span>
-                  <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} />
-                  <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{ar} left</span>
+              <div className="border border-slate-100 rounded-sm overflow-hidden overflow-x-auto custom-scrollbar">
+                <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 px-2 py-1 bg-slate-50 text-[9px] font-semibold text-slate-400 uppercase tracking-wide min-w-[380px]">
+                  <span></span><span>Plan</span><span>Actual</span><span>Planned ahead</span><span>Remaining</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>
-                  <span className="text-slate-500 font-medium">PH:</span>
-                  <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} />
-                  <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{pr} left</span>
+                <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
+                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>AL</span>
+                  <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title="Plan balance — the target staff plan against" />
+                  <input type="number" value={m.alActual ?? 0} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
+                  <span className={alOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending AL in months not yet locked">{alPlanned}</span>
+                  <span className={ar === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{ar} left{alOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>
-                  <span className="text-slate-500 font-medium">CCL:</span>
-                  <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
-                  <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} left</span>
+                <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
+                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>PH</span>
+                  <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} title="Plan balance — the target staff plan against" />
+                  <input type="number" value={m.phActual ?? 0} onChange={e => updatePhActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
+                  <span className={phOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending PH in months not yet locked">{phPlanned}</span>
+                  <span className={pr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{pr} left{phOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
+              </div>
+              <div className="flex items-center gap-1.5 text-xs mt-2">
+                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>
+                <span className="text-slate-500 font-medium">CCL:</span>
+                <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
+                <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} left</span>
               </div>
             </div>
           );
