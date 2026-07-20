@@ -110,6 +110,10 @@ function firstUnlockedMonthStr() {
   const add = t.getDate() >= LOCK_DAY ? 2 : 1;
   return toDateStr(new Date(t.getFullYear(), t.getMonth() + add, 1));
 }
+function firstUnlockedMonth() {
+  const d = parseDateStr(firstUnlockedMonthStr());
+  return { year: d.getFullYear(), month: d.getMonth() };
+}
 function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (isNaN(d.getTime())) return iso; return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0,3)}`; }
 function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
@@ -217,8 +221,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [view, setView] = useState("calendar");
-  const now = new Date();
-  const [baseMonth, setBaseMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [baseMonth, setBaseMonth] = useState(firstUnlockedMonth());
   const [selectedDay, setSelectedDay] = useState(null);
   const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -263,7 +266,14 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        try { setMembers(await loadTable("leave_members")); } catch (e) { console.error(e); }
+        try {
+          const loadedMembers = await loadTable("leave_members");
+          const needsBackfill = loadedMembers.some(m => m.order == null);
+          const sorted = [...loadedMembers].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          const withOrder = needsBackfill ? sorted.map((m, i) => ({ ...m, order: i })) : sorted;
+          setMembers(withOrder);
+          if (needsBackfill) saveTable("leave_members", withOrder).catch(() => {});
+        } catch (e) { console.error(e); }
         try { setRequests(await loadTable("leave_requests")); } catch (e) { console.error(e); }
         try { setLabels(await loadTable("leave_labels")); } catch (e) { console.error(e); }
         try { setLockedRanges(await loadTable("leave_locked_ranges")); } catch (e) { console.error(e); }
@@ -1484,7 +1494,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
-    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, cclBalance: 0, isKeyholder: false, passcode: null };
+    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, cclBalance: 0, isKeyholder: false, passcode: null, order: members.length };
     updateMembers([...members, m]); setNewName(""); setNewAl(14);
     if (showToast) showToast(`${newName.trim()} added`);
   }
@@ -1500,7 +1510,13 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, alUsed, p
     if (i < 0 || j < 0 || j >= members.length) return;
     const next = [...members];
     [next[i], next[j]] = [next[j], next[i]];
-    updateMembers(next);
+    // Renumber `order` to match the new array position. Reordering alone
+    // doesn't change any member's *content*, and saveTable only persists
+    // rows whose serialized data actually changed -- without a stored
+    // order field, a pure array-position swap never gets written, so the
+    // next load falls back to Postgres's unspecified row order and the
+    // rearrangement silently reverts.
+    updateMembers(next.map((m, idx) => ({ ...m, order: idx })));
   }
   const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
   return (
