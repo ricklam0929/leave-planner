@@ -131,6 +131,16 @@ button:focus-visible {
   .animate-overlay, .animate-modal, .animate-dropdown {
     animation: reducedFade 120ms ease !important;
   }
+  /* Same idea for the toast and approval-row collapse -- both animate
+     opacity alongside a movement property (translate-y / grid-template-rows),
+     so they get the same gentler opacity-only fade instead of an instant
+     snap. The pending-count badge (animate-badge/badgePop) is intentionally
+     excluded -- it's a pure scale/transform with no opacity component, so
+     dropping straight to instant under reduced motion is already correct. */
+  .reduced-motion-fade {
+    transition-duration: 120ms !important;
+    transition-property: opacity !important;
+  }
 }
 
 @keyframes reducedFade {

@@ -48,7 +48,7 @@
   - CCL (Child Care Leave): #8C5F76 (muted plum) — white text
   - RO (Time in-lieu Off): #A34E3C (terracotta) — white text
 - **Semantic:** success #16A34A, warning #D97706, error #DC2626, info #2563EB
-- **Dark mode:** Not currently implemented. Strategy: flip to bright green on near-black with green-tinted surfaces.
+- **Dark mode:** Deliberately deferred, not an oversight (revisited 2026-07-22 during a Rams-audit refine pass). Two reasons: (1) this app runs on in-store tablets typically at fixed full brightness, so OS-level dark mode has limited real value for the primary use case; (2) Tailwind's default `media` strategy would apply `dark:` styles instantly and app-wide the moment any exist, for any visitor whose OS is already in dark mode — a partial pass (e.g. just the calendar) would ship a broken mix of dark calendar + bright-white modals to those users immediately. Building it properly means a full-app pass in one go (every modal, panel, form, and button), not an incremental one. If picked up later: either do the full pass, or gate it behind `darkMode: 'class'` in `tailwind.config.js` so nothing changes for real users until an explicit toggle exists. Strategy sketch if built: flip to bright green on near-black with green-tinted surfaces.
 
 ## Spacing
 - **Base unit:** 4px
