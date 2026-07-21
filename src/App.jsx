@@ -818,7 +818,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={name} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border line-clamp-2 break-words font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>
+                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border line-clamp-2 break-words font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>
                       {name.length > 26 ? name.slice(0, 25) + "…" : name}
                     </div>
                   );
