@@ -1417,10 +1417,10 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
       setRemovingIds(prev => { const n = new Set(prev); ids.forEach(id => n.delete(id)); return n; });
     }, 200);
   }
-  function approveSelected() { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
+  function approveSelected() { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved", approvedAt: ts } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
   function rejectSelected(reason) { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
   function rejectOne(id, reason) { removeWithAnim([id], () => { const prev = requests; updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected", () => updateRequests(prev)); }); }
-  function approveAll() { const ids = pappr.map(r => r.id); removeWithAnim(ids, () => { const prev = requests; const n = ids.length; updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
+  function approveAll() { const ids = pappr.map(r => r.id); removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved", approvedAt: ts } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
@@ -1462,7 +1462,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                           {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
                         </div>
                       </div>
-                      <button onClick={() => removeWithAnim([r.id], () => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved" } : x)))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
+                      <button onClick={() => removeWithAnim([r.id], () => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved", approvedAt: new Date().toISOString() } : x)))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
                       <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
                     </div>
                   </div>
@@ -1760,7 +1760,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
 
   if (selectedMemberId) {
     const member = members.find(m => m.id === selectedMemberId);
-    const allMemberReqs = yearRequests.filter(r => r.memberId === selectedMemberId).sort((a, b) => a.date.localeCompare(b.date));
+    const allMemberReqs = yearRequests.filter(r => r.memberId === selectedMemberId).sort((a, b) => b.date.localeCompare(a.date));
     const memberReqs = typeFilter === "ALL" ? allMemberReqs : allMemberReqs.filter(r => r.type === typeFilter);
     const typeCounts = {};
     allMemberReqs.forEach(r => { typeCounts[r.type] = (typeCounts[r.type] || 0) + 1; });
@@ -1784,6 +1784,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
               <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
               {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected</span>}
+              {r.approvedAt && <span className="text-[10px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
               {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-0.5">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? <>· <Pencil size={9} />{fmtTs(r.updatedAt)}</> : ""}</span>}
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
