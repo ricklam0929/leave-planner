@@ -1747,9 +1747,9 @@ function SettingsPanel({ settings, updateSettings }) {
 
 // ---------- All Requests ----------
 function LogPanel({ members, requests, updateRequests, currentYear }) {
-  const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [editingRequest, setEditingRequest] = useState(null);
   const [typeFilter, setTypeFilter] = useState("ALL");
+  const [staffFilter, setStaffFilter] = useState("");
 
   function handleSaveEdit(updated) {
     updateRequests(requests.map(r => r.id === updated.id ? updated : r));
@@ -1757,73 +1757,46 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
   }
 
   const yearRequests = requests.filter(r => r.date.startsWith(String(currentYear)));
+  const typeCounts = {};
+  yearRequests.forEach(r => { typeCounts[r.type] = (typeCounts[r.type] || 0) + 1; });
 
-  if (selectedMemberId) {
-    const member = members.find(m => m.id === selectedMemberId);
-    const allMemberReqs = yearRequests.filter(r => r.memberId === selectedMemberId).sort((a, b) => b.date.localeCompare(a.date));
-    const memberReqs = typeFilter === "ALL" ? allMemberReqs : allMemberReqs.filter(r => r.type === typeFilter);
-    const typeCounts = {};
-    allMemberReqs.forEach(r => { typeCounts[r.type] = (typeCounts[r.type] || 0) + 1; });
-    return (
-      <div>
-        <button onClick={() => { setSelectedMemberId(null); setTypeFilter("ALL"); }} className="text-xs text-hunter-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />All staff</button>
-        <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">
-          <ClipboardList size={16} className="text-hunter-600" />{member ? member.name : "Unknown"} — Leave History {currentYear}
-        </div>
-        <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({allMemberReqs.length})</button>
-          {LEAVE_KEYS.filter(k => typeCounts[k]).map(k => (
-            <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k} ({typeCounts[k]})</button>
-          ))}
-        </div>
-        <div className="space-y-1 max-h-[400px] overflow-y-auto custom-scrollbar">
-          {memberReqs.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No {typeFilter !== "ALL" ? LEAVE_TYPES[typeFilter]?.full + " " : ""}records for this year.</div>}
-          {memberReqs.map(r => (
-            <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition">
-              <span className="text-slate-500 whitespace-nowrap w-20 shrink-0">{fmtDate(r.date)}</span>
+  const rows = yearRequests
+    .filter(r => typeFilter === "ALL" || r.type === typeFilter)
+    .filter(r => !staffFilter || (members.find(m => m.id === r.memberId)?.name || "").toLowerCase().includes(staffFilter.toLowerCase()))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+  return (
+    <div>
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-hunter-600" />All Staff Leave History ({currentYear})</div>
+      <div className="text-xs text-slate-400 mb-3">Every request across the team, most recent requested date first.</div>
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
+        <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
+        <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
+        {LEAVE_KEYS.filter(k => typeCounts[k]).map(k => (
+          <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k} ({typeCounts[k]})</button>
+        ))}
+      </div>
+      <div className="space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar">
+        {rows.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No records match.</div>}
+        {rows.map(r => {
+          const m = members.find(mm => mm.id === r.memberId);
+          return (
+            <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition flex-wrap">
+              <span className="text-sm font-medium text-slate-700 whitespace-nowrap w-24 shrink-0 truncate">{m ? m.name : "Unknown"}</span>
+              <span className="text-slate-500 whitespace-nowrap w-16 shrink-0">{fmtDate(r.date)}</span>
               <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
-              {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" />}
-              {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected</span>}
+              {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" title="Pending" />}
+              {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
               {r.approvedAt && <span className="text-[10px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
-              {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-              {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-0.5">{r.createdAt ? fmtTs(r.createdAt) : ""}{r.updatedAt ? <>· <Pencil size={9} />{fmtTs(r.updatedAt)}</> : ""}</span>}
+              {r.reason && <span className="text-xs text-slate-400 truncate flex-1 min-w-[60px]">{r.reason}</span>}
+              <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>
               <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
               <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
             </div>
-          ))}
-        </div>
-        {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} />}
-      </div>
-    );
-  }
-
-  // Member list view
-  return (
-    <div>
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-hunter-600" />Leave History by Staff ({currentYear})</div>
-      <div className="text-xs text-slate-400 mb-3">Select a staff member to view and edit their records.</div>
-      <div className="space-y-1.5 max-h-[480px] overflow-y-auto custom-scrollbar">
-        {members.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No team members yet.</div>}
-        {members.map(m => {
-          const mReqs = yearRequests.filter(r => r.memberId === m.id);
-          const pending = mReqs.filter(r => r.status === "pending").length;
-          return (
-            <button key={m.id} onClick={() => setSelectedMemberId(m.id)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-sm border border-slate-100 hover:border-hunter-200 hover:bg-hunter-50/30 transition text-left">
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
-                  {m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  {mReqs.length} record{mReqs.length !== 1 ? "s" : ""}
-                  {pending > 0 && <span className="ml-2 text-hunter-500">{pending} pending</span>}
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-slate-300 shrink-0" />
-            </button>
           );
         })}
       </div>
+      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} />}
     </div>
   );
 }
