@@ -383,8 +383,8 @@ export default function App() {
               </div>
             </div>
             <nav aria-label="Main" className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
                 <TelegramLogoIcon size={15} /> Manager
                 {totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
               </button>
@@ -613,10 +613,10 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       {/* Nav + legend bar */}
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
         <div className="flex items-center gap-2">
-          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-4 py-2 min-h-[40px] rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition active:scale-95 uppercase"><ChevronLeft size={15} /> Prev</button>
-          <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-4 py-2 min-h-[40px] rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-xs font-medium text-hunter-700 transition active:scale-95 uppercase">Today</button>
-          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-4 py-2 min-h-[40px] rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition active:scale-95 uppercase">Next <ChevronRight size={15} /></button>
-          <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-xs font-semibold tracking-normal uppercase transition active:scale-95" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><Plus size={15} /> Request Leave</button>
+          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-4 py-2 min-h-[44px] rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition active:scale-95 uppercase"><ChevronLeft size={15} /> Prev</button>
+          <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-4 py-2 min-h-[44px] rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-xs font-medium text-hunter-700 transition active:scale-95 uppercase">Today</button>
+          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-4 py-2 min-h-[44px] rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition active:scale-95 uppercase">Next <ChevronRight size={15} /></button>
+          <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-xs font-semibold tracking-normal uppercase transition active:scale-95" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><Plus size={15} /> Request Leave</button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap pr-2">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
@@ -665,7 +665,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           {LEAVE_KEYS.map(k => (
             <div key={k} className="flex items-center gap-1.5 text-xs rounded-full border px-2.5 py-1" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}1A` }}>
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
-              <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-500 font-normal">{LEAVE_TYPES[k].full}</span></span>
+              <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-600 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
           ))}
           <span className="text-xs text-slate-400 ml-auto">0/2 on calendar = slots used / max per day (set in Settings)</span>
@@ -818,8 +818,8 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border line-clamp-2 break-words font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>
-                      {name.length > 26 ? name.slice(0, 25) + "…" : name}
+                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border truncate font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>
+                      {name}
                     </div>
                   );
                 })}
@@ -829,7 +829,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
               {/* Slot counter — plain text with separator line */}
               {inMonth && (
                 <div className="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-400"}`} style={{ fontStyle: "italic" }}>
+                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-600"}`} style={{ fontStyle: "italic" }}>
                     {Math.min(used, max)}/{max}{used >= max ? " full" : ""}
                   </span>
                   {used > max && (
@@ -1403,7 +1403,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   if (due > 0) { ds = `Due in ${due} day${due !== 1 ? "s" : ""} (by the ${REPORT_DAY}th)`; dc = "text-slate-600"; db = "bg-slate-50 border-slate-100"; }
   else if (due === 0) { ds = `Due today (the ${REPORT_DAY}th)`; dc = "text-hunter-700"; db = "bg-hunter-50 border-hunter-100"; }
   else { ds = `Overdue by ${-due} day${-due !== 1 ? "s" : ""}`; dc = "text-hunter-800"; db = "bg-hunter-50 border-hunter-200"; }
-  const pappr = requests.filter(r => r.status === "pending");
+  const pappr = requests.filter(r => r.status === "pending").sort((a, b) => b.date.localeCompare(a.date));
   const [selAppr, setSelAppr] = useState(new Set());
   const [removingIds, setRemovingIds] = useState(new Set());
   function toggle(fn, id) { fn(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
@@ -1621,7 +1621,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
       <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
         <input value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === "Enter" && addMember()} placeholder="New team member name" maxLength={60} className="flex-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
         <div className="flex items-center gap-1"><span className="text-xs text-slate-500">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-sm px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
-        <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
+        <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Plus size={14} />Add</button>
       </div>
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
         <p className="text-xs text-slate-400 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added.</p>
@@ -1664,7 +1664,7 @@ function LabelsPanel({ labels, updateLabels }) {
           <input value={labelText} onChange={e => setLabelText(e.target.value)} placeholder='e.g. "PH - Christmas Day" or "Stocktake"' className={cls} />
           {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 font-medium" style={{ backgroundColor: getLabelColor(labelText), color: getLabelInk(labelText) }}>{isph ? "Public Holiday label" : "Event label"}</div>}
         </div>
-        <button onClick={addLabel} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Plus size={14} />Add</button>
+        <button onClick={addLabel} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Plus size={14} />Add</button>
       </div>
       <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
         {[...labels].sort((a, b) => a.date.localeCompare(b.date)).map(l => (
@@ -1703,7 +1703,7 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
         <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
         <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
         <div className="flex-1 min-w-[140px]"><label className="text-xs font-medium text-slate-500">Reason (optional)</label><input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Year-end sale period" className={cls} /></div>
-        <button onClick={addRange} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[40px]"><Lock size={14} />Lock</button>
+        <button onClick={addRange} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Lock size={14} />Lock</button>
       </div>
       {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2 mb-3">{error}</div>}
       <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
@@ -1768,7 +1768,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-hunter-600" />All Staff Leave History ({currentYear})</div>
-      <div className="text-xs text-slate-400 mb-3">Every request across the team, most recent requested date first.</div>
+      <div className="text-xs text-slate-400 mb-3">Every request across the team, sorted by leave date (most recent first).</div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
         <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
