@@ -512,7 +512,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
           {shown.map((r, i) => (
             <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 60}ms forwards` }}>
               <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
               {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
               {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
               {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
@@ -663,7 +663,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
           <div className="mb-1 w-full"><SectionLabel>Leave types</SectionLabel></div>
           {LEAVE_KEYS.map(k => (
-            <div key={k} className="flex items-center gap-1.5 text-xs rounded-full border px-2.5 py-1" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}1A` }}>
+            <div key={k} className="flex items-center gap-1.5 text-xs rounded-full border px-2.5 py-1" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}40` }}>
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
               <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-600 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
@@ -672,7 +672,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         </div>
         <div className="sm:hidden flex items-center gap-1 px-1 flex-wrap">
           {LEAVE_KEYS.map(k => (
-            <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}1A`, color: "#091A0F" }}>{k} {LEAVE_TYPES[k].full}</span>
+            <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}40`, color: "#091A0F" }}>{k} {LEAVE_TYPES[k].full}</span>
           ))}
         </div>
       </div>
@@ -721,8 +721,8 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   m.alToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`} style={{ fontStyle: "italic" }}>{m.alToRequest} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}20`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}20`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
+                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}40`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
+                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}40`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
               </div>
               {/* Progress bar — how much of the Actual balance is already planned ahead */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -818,7 +818,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border truncate font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>
+                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border truncate font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>
                       {name}
                     </div>
                   );
@@ -1018,7 +1018,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                       <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
                         <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                           <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition" />
                         </div>
                       </button>
@@ -1069,7 +1069,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                   {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                   {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-                  <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+                  <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                   {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
@@ -1454,7 +1454,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     <div className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                       <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
                       <div className="flex-1">
-                        <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+                        <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                           {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
                         </div>
                         {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
@@ -1493,7 +1493,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                     {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
                     {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-                    <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                   </div>
                 );
               })}
@@ -1784,7 +1784,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
             <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition flex-wrap">
               <span className="text-sm font-medium text-slate-700 whitespace-nowrap w-24 shrink-0 truncate">{m ? m.name : "Unknown"}</span>
               <span className="text-slate-500 whitespace-nowrap w-16 shrink-0">{fmtDate(r.date)}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}1A`, color: "#091A0F" }}>{r.type}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" title="Pending" />}
               {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
               {r.approvedAt && <span className="text-[10px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
