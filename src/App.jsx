@@ -1451,10 +1451,10 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
               return (
                 <div key={r.id} className="reduced-motion-fade grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ gridTemplateRows: removing ? "0fr" : "1fr", opacity: removing ? 0 : 1 }}>
                   <div className="overflow-hidden">
-                    <div className="flex items-center gap-2 border border-hunter-100 bg-white rounded-sm p-2 text-sm">
+                    <div className="flex items-center gap-2 flex-wrap border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                       <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
-                      <div className="flex-1">
-                        <div className="font-medium text-slate-700 flex items-center gap-1.5">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
+                      <div className="flex-1 min-w-[180px]">
+                        <div className="font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                           {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
                         </div>
                         {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
@@ -1462,8 +1462,10 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                           {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
                         </div>
                       </div>
-                      <button onClick={() => removeWithAnim([r.id], () => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved", approvedAt: new Date().toISOString() } : x)))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                      <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
+                      <div className="flex items-center gap-2 ml-auto">
+                        <button onClick={() => removeWithAnim([r.id], () => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved", approvedAt: new Date().toISOString() } : x)))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
+                        <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
+                      </div>
                     </div>
                   </div>
                 </div>
