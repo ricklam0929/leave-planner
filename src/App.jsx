@@ -818,12 +818,12 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
                   const member = members.find(m => m.id === r.memberId);
                   const name = member ? member.name : "?";
                   return (
-                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[9px] leading-tight px-0.5 py-0.5 rounded border truncate font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>
+                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[10px] leading-tight px-0.5 py-0.5 rounded border truncate font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>
                       {name}
                     </div>
                   );
                 })}
-                {approvedReqs.length > 5 && <div className="text-[9px] text-slate-400">+{approvedReqs.length - 5} more</div>}
+                {approvedReqs.length > 5 && <div className="text-[10px] text-slate-400">+{approvedReqs.length - 5} more</div>}
               </div>
 
               {/* Slot counter — plain text with separator line */}
