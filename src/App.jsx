@@ -103,6 +103,7 @@ const MONTH_NAMES = ["January","February","March","April","May","June","July","A
 function pad(n) { return String(n).padStart(2, "0"); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function parseDateStr(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+function addDaysStr(dateStr, n) { const d = parseDateStr(dateStr); d.setDate(d.getDate() + n); return toDateStr(d); }
 function todayStr() { return toDateStr(new Date()); }
 function firstUnlockedMonthStr() {
   // From the LOCK_DAY the next month is auto-locked too, so skip to the one after
@@ -1137,6 +1138,31 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     const existingDates = new Set(requests.filter(r => r.memberId === memberId && r.status !== "rejected").map(r => r.date));
     const dupes = entries.filter(e => existingDates.has(e.date)).map(e => e.date);
     if (dupes.length) { const shown = dupes.slice(0, 3).map(fmtDate).join(", "); const extra = dupes.length > 3 ? ` and ${dupes.length - 3} more` : ""; setError(`This member already has leave on: ${shown}${extra}.`); return; }
+
+    // Hard cap: once 3 people already have a request on a date (approved or
+    // pending; working shifts A/C don't count -- they're presence, not
+    // absence), no further requests are allowed for that date at all, even
+    // to go to manager approval.
+    const fullDates = entries.filter(e => !SHIFT_CODES.includes(e.type) && requests.filter(r => r.date === e.date && r.status !== "rejected" && !SHIFT_CODES.includes(r.type)).length >= 3).map(e => e.date);
+    if (fullDates.length) { const shown = fullDates.slice(0, 3).map(fmtDate).join(", "); const extra = fullDates.length > 3 ? ` and ${fullDates.length - 3} more` : ""; setError(`Already 3 people requesting leave on: ${shown}${extra}. No further requests allowed for ${fullDates.length !== 1 ? "these dates" : "this date"}.`); return; }
+
+    // Day-gap rule: this member can't have two leave requests (A/C working
+    // shifts excluded) sitting exactly 2 days apart with nothing recorded for
+    // the day in between -- that lone unaccounted day is the thing being
+    // flagged. If the middle day already has an A/C shift, it's accounted
+    // for and this is allowed.
+    const memberDateTypes = new Map();
+    requests.filter(r => r.memberId === memberId && r.status !== "rejected").forEach(r => memberDateTypes.set(r.date, r.type));
+    entries.forEach(e => memberDateTypes.set(e.date, e.type));
+    const gapDates = entries.filter(e => {
+      if (SHIFT_CODES.includes(e.type)) return false;
+      const beforeType = memberDateTypes.get(addDaysStr(e.date, -2));
+      const afterType = memberDateTypes.get(addDaysStr(e.date, 2));
+      const gapBefore = beforeType && !SHIFT_CODES.includes(beforeType) && !memberDateTypes.has(addDaysStr(e.date, -1));
+      const gapAfter = afterType && !SHIFT_CODES.includes(afterType) && !memberDateTypes.has(addDaysStr(e.date, 1));
+      return gapBefore || gapAfter;
+    }).map(e => e.date);
+    if (gapDates.length) { const shown = gapDates.slice(0, 3).map(fmtDate).join(", "); const extra = gapDates.length > 3 ? ` and ${gapDates.length - 3} more` : ""; setError(`Leaves a one-day gap for this member on: ${shown}${extra}. Request the gap day too, or mark it as a working shift (A/C).`); return; }
 
     const alReq = entries.filter(e => e.type === "AL").length;
     if (alReq > alRemaining) { setError(`Insufficient AL balance: ${alRemaining} day${alRemaining !== 1 ? "s" : ""} remaining, ${alReq} requested.`); return; }
