@@ -163,6 +163,70 @@ function buildLockedSet(ranges) {
   }); return set;
 }
 function isApproved(r) { return r.status !== "pending" && r.status !== "rejected"; }
+// Counts toward a day's slot limit: pending or approved, anything except a
+// working shift (A/C means present, not away).
+function countsAsLeave(r) { return r.status !== "rejected" && !SHIFT_CODES.includes(r.type); }
+
+// ===================== Leave rules from 2027 =====================
+// AL is a per-year entitlement set per member (default 14). PH is earned
+// automatically: one credit per public holiday labelled on the calendar,
+// usable in the month it falls in plus the next two, with at most 4 held at
+// once -- a holiday earned while already holding 4 is lost. Earlier years
+// keep the old manager-set AL/PH balances.
+const RULES_FROM_YEAR = 2027;
+const DEFAULT_AL_ENTITLEMENT = 14;
+const AL_H1_TARGET = 0.45;
+const PH_VALID_MONTHS = 3;
+const PH_MAX_HELD = 4;
+function usesNewRules(year) { return year >= RULES_FROM_YEAR; }
+function alEntitlementOf(m, year) { return usesNewRules(year) ? Number(m.alEntitlements?.[year] ?? DEFAULT_AL_ENTITLEMENT) || 0 : Number(m.alBalance) || 0; }
+// Manager's running "Actual" balance; falls back to the entitlement until set.
+function alActualOf(m, year) { return usesNewRules(year) ? Number(m.alActuals?.[year] ?? alEntitlementOf(m, year)) || 0 : Number(m.alActual ?? m.alBalance) || 0; }
+function memberYearRequests(requests, memberId, type, year) {
+  return requests.filter(r => r.memberId === memberId && r.type === type && r.status !== "rejected" && r.date.startsWith(`${year}-`));
+}
+// Approved or pending days in months the calendar hasn't locked yet.
+function plannedAheadCount(requests, memberId, type, year) {
+  return memberYearRequests(requests, memberId, type, year).filter(r => { const d = parseDateStr(r.date); return !isMonthLocked(d.getFullYear(), d.getMonth()); }).length;
+}
+function alUtilization(requests, m, year) {
+  const entitlement = alEntitlementOf(m, year);
+  const applied = memberYearRequests(requests, m.id, "AL", year);
+  const h1 = applied.filter(r => r.date <= `${year}-06-30`).length;
+  const h1Target = Math.ceil(entitlement * AL_H1_TARGET);
+  return { entitlement, applied: applied.length, pct: entitlement > 0 ? Math.round((applied.length / entitlement) * 100) : 0, h1, h1Target, h1Behind: h1 < h1Target };
+}
+// Public holidays earned per month (Jan..Dec), from the calendar's PH labels.
+function phEarnedByMonth(labels, year) {
+  const dates = new Set((labels || []).filter(l => isPHLabel(l.text) && l.date?.startsWith(`${year}-`)).map(l => l.date));
+  const earned = Array(12).fill(0);
+  dates.forEach(d => { earned[Number(d.slice(5, 7)) - 1]++; });
+  return earned;
+}
+// Month-by-month PH ledger. Credits are spent oldest-first; `shortfall` > 0
+// means that month uses more PH than the member holds.
+function phLedger(earned, useDates, year) {
+  const used = Array(12).fill(0);
+  useDates.forEach(d => { if (d.startsWith(`${year}-`)) used[Number(d.slice(5, 7)) - 1]++; });
+  let lots = [];
+  return earned.map((e, m) => {
+    lots = lots.filter(l => l.left > 0 && m - l.month < PH_VALID_MONTHS);
+    const held = lots.reduce((s, l) => s + l.left, 0);
+    const add = Math.min(e, Math.max(PH_MAX_HELD - held, 0));
+    if (add) lots.push({ month: m, left: add });
+    const available = held + add;
+    let need = used[m];
+    for (const l of lots) { const t = Math.min(l.left, need); l.left -= t; need -= t; }
+    const expiring = lots.filter(l => m - l.month === PH_VALID_MONTHS - 1).reduce((s, l) => s + l.left, 0);
+    return { earned: e, forfeited: e - add, available, used: used[m], shortfall: need, left: available - used[m] + need, expiring };
+  });
+}
+// Months (0-11) where adding new PH requests creates or deepens a shortfall.
+function phShortfallIntroduced(before, after) { return after.map((r, i) => (r.shortfall > before[i].shortfall ? i : -1)).filter(i => i >= 0); }
+function memberPhLedger(requests, labels, memberId, year, extraDates = []) {
+  const dates = memberYearRequests(requests, memberId, "PH", year).map(r => r.date).concat(extraDates);
+  return phLedger(phEarnedByMonth(labels, year), dates, year);
+}
 
 // Shared sub-head style for calendar-view cards ("Your requests", "Leave
 // types", "Leave Balance Summary") so every section reads as the same
@@ -292,6 +356,9 @@ export default function App() {
   function updateSettings(next) { setSettings(next); saveSettings(next).catch(saveFail); }
 
   const currentYear = new Date().getFullYear();
+  // The year staff are planning: the first month still open for requests
+  // (in December that's already next year).
+  const planYear = firstUnlockedMonth().year;
   const lockedSet = useMemo(() => buildLockedSet(lockedRanges), [lockedRanges]);
 
   function alUsed(memberId, year = currentYear) {
@@ -394,8 +461,8 @@ export default function App() {
         </header>
 
         <main id="main-content">
-          {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} /></div>}
-          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} currentYear={currentYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
+          {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} planYear={planYear} /></div>}
+          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} currentYear={currentYear} planYear={planYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
         </main>
       </div>
 
@@ -534,7 +601,7 @@ function YourRequestsCard({ meMember, requests, onSwitchUser }) {
 }
 
 // ===================== Calendar =====================
-function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick, meMember, onRequestLeave, onSwitchUser }) {
+function CalendarView({ months, shiftMonths, requests, members, settings, labels, lockedSet, onDayClick, meMember, onRequestLeave, onSwitchUser, planYear }) {
   // Mobile: track which of the NUM_MONTHS to show (0 or 1)
   const [mobileIdx, setMobileIdx] = useState(0);
   const [swipeHintVisible, setSwipeHintVisible] = useState(() => !localStorage.getItem("lp_swiped"));
@@ -569,41 +636,41 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     return map;
   }, [labels]);
 
-  // Leave balance summary
-  const currentYear = new Date().getFullYear();
+  // Leave balance summary, for the year being planned
+  const currentYear = planYear;
+  const newRules = usesNewRules(currentYear);
+  const planMonth = firstUnlockedMonth();
+  const planMonthIdx = planMonth.year === currentYear ? planMonth.month : 0;
   const h2Members = useMemo(() => {
-    // Days already sitting in the pipeline (approved or pending) for months
-    // the calendar hasn't locked for editing yet -- mirrors the same
-    // calculation in the Manager > Team Members panel.
-    function plannedAhead(memberId, type) {
-      return requests.filter(r => {
-        if (r.memberId !== memberId || r.type !== type || r.status === "rejected") return false;
-        if (!r.date.startsWith(String(currentYear))) return false;
-        const d = parseDateStr(r.date);
-        return !isMonthLocked(d.getFullYear(), d.getMonth());
-      }).length;
-    }
     return members.map(m => {
-    // Actual balance falls back to the Initial Allocation until the manager
-    // sets it explicitly (see Team Members panel for the same fallback).
-    const alActual = Number(m.alActual ?? m.alBalance) || 0;
-    const phActual = Number(m.phActual ?? m.phBalance) || 0;
-    const alPlanned = plannedAhead(m.id, "AL");
-    const phPlanned = plannedAhead(m.id, "PH");
+    const alActual = alActualOf(m, currentYear);
+    const alPlanned = plannedAheadCount(requests, m.id, "AL", currentYear);
+    const phPlanned = plannedAheadCount(requests, m.id, "PH", currentYear);
     const alToRequest = alActual - alPlanned;
-    const phToRequest = phActual - phPlanned;
+    // From 2027, PH comes from the earned-credit ledger: what's still
+    // available in the first open month after anything planned there.
+    let phToRequest, phAtCap = false;
+    if (newRules) {
+      const row = memberPhLedger(requests, labels, m.id, currentYear)[planMonthIdx];
+      phToRequest = row.shortfall > 0 ? -row.shortfall : row.left;
+      phAtCap = row.left >= PH_MAX_HELD;
+    } else {
+      phToRequest = (Number(m.phActual ?? m.phBalance) || 0) - phPlanned;
+    }
+    const util = alUtilization(requests, m, currentYear);
     const warn = alToRequest > 3;
     const alOver = alToRequest < 0;
     const phOver = phToRequest < 0;
     const cclTotal = m.cclBalance || 0;
     const cclUsedN = requests.filter(r => r.memberId === m.id && r.type === "CCL" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
     const cclLeft = Math.max(cclTotal - cclUsedN, 0);
-    return { ...m, alActual, phActual, alPlanned, phPlanned, alToRequest, phToRequest, warn, alOver, phOver, cclTotal, cclUsedN, cclLeft };
+    return { ...m, alActual, alPlanned, phPlanned, alToRequest, phToRequest, phAtCap, util, warn, alOver, phOver, cclTotal, cclUsedN, cclLeft };
     }).sort((a, b) => b.alToRequest - a.alToRequest);
-  }, [members, requests, currentYear]);
+  }, [members, requests, labels, currentYear, newRules, planMonthIdx]);
 
   const warnCount = h2Members.filter(m => m.warn).length;
   const overCount = h2Members.filter(m => m.alOver).length;
+  const behindCount = newRules ? h2Members.filter(m => m.util.h1Behind).length : 0;
 
   return (
     <div>
@@ -620,7 +687,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
           <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-xs font-semibold tracking-normal uppercase transition active:scale-95" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><Plus size={15} /> Request Leave</button>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap pr-2">
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked / full</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm inline-block bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span> public holiday</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm inline-block bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span> event</span>
           <span className="flex items-center gap-1"><Clock size={12} className="text-hunter-400" /> pending approval</span>
@@ -669,7 +736,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-600 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
           ))}
-          <span className="text-xs text-slate-400 ml-auto">0/2 on calendar = slots used / max per day (set in Settings)</span>
+          <span className="text-xs text-slate-400 ml-auto">0/{settings.maxSlotsPerDay} on calendar = staff on leave / daily limit. Full days are greyed out and closed to new requests.</span>
         </div>
         <div className="sm:hidden flex items-center gap-1 px-1 flex-wrap">
           {LEAVE_KEYS.map(k => (
@@ -690,6 +757,11 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
             {overCount > 0 && (
               <span className="text-xs font-medium bg-red-500/20 text-white border border-red-400 rounded-full px-2 py-0.5">
                 {overCount} staff over-plotted
+              </span>
+            )}
+            {behindCount > 0 && (
+              <span className="text-xs font-medium bg-gold/20 text-white border border-gold rounded-full px-2 py-0.5" title={`Everyone should have used at least ${Math.round(AL_H1_TARGET * 100)}% of their AL entitlement by 30 June`}>
+                {behindCount} staff below {Math.round(AL_H1_TARGET * 100)}% by June
               </span>
             )}
             {warnCount > 0 && (
@@ -713,6 +785,14 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                     ? <span className="text-red-500 font-semibold">{-m.alToRequest} over-plotted</span>
                     : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> still to request</>}
                 </div>
+                {newRules && (
+                  <div className="text-xs text-slate-600">
+                    Applied <span style={{ fontStyle: "italic" }}>{m.util.applied}</span> of <span style={{ fontStyle: "italic" }}>{m.util.entitlement}</span> AL (<span style={{ fontStyle: "italic" }}>{m.util.pct}%</span>) · {m.util.h1Behind
+                      ? <span className="text-amber-700 font-semibold">Jan–Jun: {m.util.h1} of {m.util.h1Target} needed by 30 Jun</span>
+                      : <span className="text-hunter-700">Jan–Jun target met ({m.util.h1}/{m.util.h1Target})</span>}
+                    {m.phAtCap && <span className="text-amber-700 font-semibold"> · holding {PH_MAX_HELD} PH, use some</span>}
+                  </div>
+                )}
               </div>
               {/* Balance pills */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -722,19 +802,33 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   m.alToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`} style={{ fontStyle: "italic" }}>{m.alToRequest} AL</div>
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}40`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
+                <div title={newRules ? `PH still available to use in ${MONTH_NAMES[planMonthIdx]} (max ${PH_MAX_HELD} held)` : undefined} className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phAtCap ? "bg-amber-50 text-amber-800 border border-amber-300" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && !m.phAtCap && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}40`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
                 {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}40`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
               </div>
-              {/* Progress bar — how much of the Actual balance is already planned ahead */}
-              <div className="w-20 shrink-0 hidden sm:block">
-                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${m.alOver ? "bg-red-500" : m.alToRequest === 0 ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
-                    style={{ width: `${Math.min((m.alPlanned / Math.max(m.alActual, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
-                  />
+              {newRules ? (
+                // Utilization bar — AL applied out of the yearly entitlement, with a tick at the June target
+                <div className="w-20 shrink-0 hidden sm:block" title={`${m.util.applied} of ${m.util.entitlement} AL applied; ${Math.round(AL_H1_TARGET * 100)}% needed by 30 June`}>
+                  <div className="relative h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${m.util.h1Behind ? "bg-gold" : "bg-hunter-500"}`}
+                      style={{ width: `${Math.min(m.util.pct, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
+                    />
+                    <div className="absolute top-0 bottom-0 w-px bg-slate-500" style={{ left: `${AL_H1_TARGET * 100}%` }} />
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5 text-right" style={{ fontStyle: "italic" }}>{m.util.pct}% used</div>
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.alToRequest === 0 ? <><CheckCircle2 size={10} />done</> : m.alOver ? <span className="text-red-500 font-semibold">over</span> : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> left</>}</div>
-              </div>
+              ) : (
+                // Progress bar — how much of the Actual balance is already planned ahead
+                <div className="w-20 shrink-0 hidden sm:block">
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${m.alOver ? "bg-red-500" : m.alToRequest === 0 ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
+                      style={{ width: `${Math.min((m.alPlanned / Math.max(m.alActual, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
+                    />
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.alToRequest === 0 ? <><CheckCircle2 size={10} />done</> : m.alOver ? <span className="text-red-500 font-semibold">over</span> : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> left</>}</div>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -762,8 +856,10 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           const allDayReqs = requestsByDate.get(dateStr) || [];
           const approvedReqs = allDayReqs.filter(isApproved);
           const pendingCount = allDayReqs.filter(r => r.status === "pending").length;
-          const used = approvedReqs.length;
+          // Slots = pending + approved leave (working shifts A/C don't take one).
+          const used = allDayReqs.filter(countsAsLeave).length;
           const max = settings.maxSlotsPerDay;
+          const full = used >= max;
           const isToday = dateStr === today;
           const dayLabels = labelsByDate.get(dateStr) || [];
           const cellLocked = isDateLocked(dateStr, lockedSet);
@@ -771,13 +867,10 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
 
           let cellBg = "bg-white";
           let cellStyle = {};
-          let primaryLabel = null;
+          const primaryLabel = inMonth && hasAnyLabel ? (dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0]) : null;
           if (!inMonth) { cellBg = "bg-slate-50"; }
-          else if (cellLocked) { cellBg = "bg-slate-100"; }
-          else if (hasAnyLabel) {
-            primaryLabel = dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0];
-            cellStyle = { backgroundColor: getLabelBg(primaryLabel.text) };
-          }
+          else if (cellLocked || full) { cellBg = "bg-slate-100"; }
+          else if (primaryLabel) { cellStyle = { backgroundColor: getLabelBg(primaryLabel.text) }; }
           // Outline the whole cell for PH/event days — a shape signal, not just
           // a color tint, so it reads at a glance even among busy leave chips.
           // Combined with the "today" ring (both use inset box-shadow so they
@@ -791,7 +884,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
 
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
-              aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
+              aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
               className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
@@ -964,11 +1057,13 @@ function EditRequestModal({ request, onSave, onClose }) {
 }
 
 // ===================== Day Modal =====================
-function DayModal({ dateStr, requests, members, labels, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, currentYear, onRequestLeave, managerAuthed, showToast }) {
+function DayModal({ dateStr, requests, members, labels, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, onRequestLeave, managerAuthed, showToast }) {
   const dayRequests = requests.filter(r => r.date === dateStr);
   const dayLabels = (labels || []).filter(l => l.date === dateStr);
-  const approvedCount = dayRequests.filter(isApproved).length;
+  const slotsUsed = dayRequests.filter(countsAsLeave).length;
+  const full = slotsUsed >= settings.maxSlotsPerDay;
   const date = parseDateStr(dateStr);
+  const dateYear = date.getFullYear();
   const niceDate = `${DAY_NAMES[(date.getDay() + 6) % 7]}, ${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
   const selectedMember = selectedMemberId ? members.find(m => m.id === selectedMemberId) : null;
   const locked = isDateLocked(dateStr, lockedSet);
@@ -986,7 +1081,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div>
             <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-hunter-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}{managerAuthed && <span className="text-[10px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
-            <div className="text-xs text-slate-400 mt-0.5">{approvedCount}/{settings.maxSlotsPerDay} slots used</div>
+            <div className="text-xs text-slate-400 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} slots used{full ? " · full, no more leave requests" : ""}</div>
             {manuallyLocked && <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><ShieldAlert size={12} />Locked by manager{lockReason ? `: ${lockReason}` : ""}</div>}
           </div>
           <button aria-label="Close" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
@@ -1004,8 +1099,8 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
         )}
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={locked && !managerAuthed} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform]" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
-              <Plus size={16} /> Request Leave for this day
+            <button onClick={() => onRequestLeave(dateStr)} disabled={(locked && !managerAuthed) || full} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform]" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
+              {full ? <>Day full ({slotsUsed}/{settings.maxSlotsPerDay})</> : <><Plus size={16} /> Request Leave for this day</>}
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
               <div className="space-y-2">
@@ -1058,13 +1153,23 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
             <button onClick={() => onSelectMember(null)} className="text-xs text-hunter-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />Back</button>
             <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">{selectedMember.name}{selectedMember.isKeyholder && <Key size={14} className="text-amber-500" />}</div>
             <div className="text-sm text-slate-500 mb-2 bg-slate-50 rounded-sm p-2.5 space-y-1">
-              <div className="flex justify-between"><span>AL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.alBalance || 0) - alUsed(selectedMember.id, currentYear), 0)} left ({alUsed(selectedMember.id, currentYear)} used of {selectedMember.alBalance || 0})</span></div>
-              <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, currentYear), 0)} left ({phUsed(selectedMember.id, currentYear)} used of {selectedMember.phBalance || 0})</span></div>
-              {(selectedMember.cclBalance || 0) > 0 && <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, currentYear), 0)} left ({cclUsed(selectedMember.id, currentYear)} used of {selectedMember.cclBalance || 0})</span></div>}
+              {usesNewRules(dateYear) ? (() => {
+                const u = alUtilization(allRequests, selectedMember, dateYear);
+                const ph = memberPhLedger(allRequests, labels, selectedMember.id, dateYear)[date.getMonth()];
+                return <>
+                  <div className="flex justify-between"><span>AL {dateYear}:</span><span className="font-semibold text-slate-700">{u.applied} of {u.entitlement} applied ({u.pct}%)</span></div>
+                  <div className="flex justify-between"><span>Jan–Jun target:</span><span className={`font-semibold ${u.h1Behind ? "text-amber-700" : "text-hunter-700"}`}>{u.h1} of {u.h1Target}{u.h1Behind ? " — behind" : " — met"}</span></div>
+                  <div className="flex justify-between"><span>PH in {MONTH_NAMES[date.getMonth()]}:</span><span className="font-semibold text-slate-700">{Math.max(ph.left, 0)} available{ph.used ? ` (${ph.used} used)` : ""}</span></div>
+                </>;
+              })() : <>
+                <div className="flex justify-between"><span>AL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.alBalance || 0) - alUsed(selectedMember.id, dateYear), 0)} left ({alUsed(selectedMember.id, dateYear)} used of {selectedMember.alBalance || 0})</span></div>
+                <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, dateYear), 0)} left ({phUsed(selectedMember.id, dateYear)} used of {selectedMember.phBalance || 0})</span></div>
+              </>}
+              {(selectedMember.cclBalance || 0) > 0 && <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, dateYear), 0)} left ({cclUsed(selectedMember.id, dateYear)} used of {selectedMember.cclBalance || 0})</span></div>}
             </div>
-            <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests this year</div>
+            <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests in {dateYear}</div>
             <div className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
-              {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(currentYear))).sort((a, b) => a.date.localeCompare(b.date)).map(r => (
+              {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(dateYear))).sort((a, b) => a.date.localeCompare(b.date)).map(r => (
                 <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1 gap-2">
                   <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
@@ -1074,7 +1179,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                   {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
-              {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(currentYear))).length === 0 && <div className="text-sm text-slate-400 text-center py-4">No leave requests on record.</div>}
+              {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(dateYear))).length === 0 && <div className="text-sm text-slate-400 text-center py-4">No leave requests on record.</div>}
             </div>
           </div>
         )}
@@ -1102,6 +1207,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const [pendingEntries, setPendingEntries] = useState(null);
   const [passcodeVerified, setPasscodeVerified] = useState(false);
   const [showPasscode, setShowPasscode] = useState(false);
+  const [phNudgeMonths, setPhNudgeMonths] = useState([]);
   const minDate = managerAuthed ? undefined : firstUnlockedMonthStr();
 
   const thisYear = new Date().getFullYear();
@@ -1122,6 +1228,26 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const phDaysInRange = range.filter(d => getType(d) === "PH").length;
   const cclDaysInRange = range.filter(d => getType(d) === "CCL").length;
 
+  // From 2027 the balance box describes the year (and month) of the start date.
+  const startDate = parseDateStr(start || initialDate);
+  const startYear = startDate.getFullYear();
+  const startMonthIdx = startDate.getMonth();
+  const newRules = usesNewRules(startYear);
+  const nr = selectedMember && newRules ? (() => {
+    const rangePh = range.filter(d => getType(d) === "PH" && d.startsWith(`${startYear}-`));
+    const rangeAl = range.filter(d => getType(d) === "AL" && d.startsWith(`${startYear}-`)).length;
+    const phBefore = memberPhLedger(requests, labels, memberId, startYear);
+    const phAfter = memberPhLedger(requests, labels, memberId, startYear, rangePh);
+    return {
+      util: alUtilization(requests, selectedMember, startYear),
+      alLeft: alActualOf(selectedMember, startYear) - plannedAheadCount(requests, memberId, "AL", startYear),
+      rangeAl,
+      rangePh: rangePh.length,
+      ph: phBefore[startMonthIdx],
+      phShort: phShortfallIntroduced(phBefore, phAfter).length > 0,
+    };
+  })() : null;
+
   function buildFinal(entries) {
     return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, pendingReason: e.pendingReason, createdAt: new Date().toISOString() }));
   }
@@ -1139,12 +1265,12 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     const dupes = entries.filter(e => existingDates.has(e.date)).map(e => e.date);
     if (dupes.length) { const shown = dupes.slice(0, 3).map(fmtDate).join(", "); const extra = dupes.length > 3 ? ` and ${dupes.length - 3} more` : ""; setError(`This member already has leave on: ${shown}${extra}.`); return; }
 
-    // Hard cap: once 3 people already have a request on a date (approved or
-    // pending; working shifts A/C don't count -- they're presence, not
-    // absence), no further requests are allowed for that date at all, even
-    // to go to manager approval.
-    const fullDates = entries.filter(e => !SHIFT_CODES.includes(e.type) && requests.filter(r => r.date === e.date && r.status !== "rejected" && !SHIFT_CODES.includes(r.type)).length >= 3).map(e => e.date);
-    if (fullDates.length) { const shown = fullDates.slice(0, 3).map(fmtDate).join(", "); const extra = fullDates.length > 3 ? ` and ${fullDates.length - 3} more` : ""; setError(`Already 3 people requesting leave on: ${shown}${extra}. No further requests allowed for ${fullDates.length !== 1 ? "these dates" : "this date"}.`); return; }
+    // Daily limit (Settings, default 2): once that many people have leave on a
+    // date (approved or pending; working shifts A/C don't count -- they're
+    // presence, not absence), the date is full and takes no more requests.
+    const max = settings.maxSlotsPerDay;
+    const fullDates = entries.filter(e => !SHIFT_CODES.includes(e.type) && requests.filter(r => r.date === e.date && countsAsLeave(r)).length >= max).map(e => e.date);
+    if (fullDates.length) { const shown = fullDates.slice(0, 3).map(fmtDate).join(", "); const extra = fullDates.length > 3 ? ` and ${fullDates.length - 3} more` : ""; setError(`Already ${max} people on leave on: ${shown}${extra}. That day is full — no more requests.`); return; }
 
     // Day-gap rule: this member can't have two leave requests (A/C working
     // shifts excluded) sitting exactly 2 days apart with nothing recorded for
@@ -1164,21 +1290,43 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     }).map(e => e.date);
     if (gapDates.length) { const shown = gapDates.slice(0, 3).map(fmtDate).join(", "); const extra = gapDates.length > 3 ? ` and ${gapDates.length - 3} more` : ""; setError(`Leaves a one-day gap for this member on: ${shown}${extra}. Request the gap day too, or mark it as a working shift (A/C).`); return; }
 
-    const alReq = entries.filter(e => e.type === "AL").length;
+    const entryYear = e => Number(e.date.slice(0, 4));
+    // Before 2027: the old manager-set AL/PH balances and the 2-PH-a-month cap.
+    const legacyEntries = entries.filter(e => !usesNewRules(entryYear(e)));
+    const alReq = legacyEntries.filter(e => e.type === "AL").length;
     if (alReq > alRemaining) { setError(`Insufficient AL balance: ${alRemaining} day${alRemaining !== 1 ? "s" : ""} remaining, ${alReq} requested.`); return; }
-    const phReq = entries.filter(e => e.type === "PH").length;
+    const phReq = legacyEntries.filter(e => e.type === "PH").length;
     if (phReq > phRemaining) { setError(`Insufficient PH balance: ${phRemaining} day${phRemaining !== 1 ? "s" : ""} remaining, ${phReq} requested.`); return; }
     const cclReq = entries.filter(e => e.type === "CCL").length;
     if (cclReq > 0 && cclReq > cclRemaining) { setError(`Insufficient CCL balance: ${cclRemaining} day${cclRemaining !== 1 ? "s" : ""} remaining, ${cclReq} requested.`); return; }
 
-    // Monthly PH cap: max 2 PH days per member per calendar month
     const phByMonth = {};
-    entries.filter(e => e.type === "PH").forEach(e => { const ym = e.date.slice(0, 7); phByMonth[ym] = (phByMonth[ym] || 0) + 1; });
+    legacyEntries.filter(e => e.type === "PH").forEach(e => { const ym = e.date.slice(0, 7); phByMonth[ym] = (phByMonth[ym] || 0) + 1; });
     const existingPhByMonth = {};
     requests.filter(r => r.memberId === memberId && r.type === "PH" && isApproved(r)).forEach(r => { const ym = r.date.slice(0, 7); existingPhByMonth[ym] = (existingPhByMonth[ym] || 0) + 1; });
     for (const [ym, count] of Object.entries(phByMonth)) {
       const existing = existingPhByMonth[ym] || 0;
       if (existing + count > 2) { setError(`PH limit exceeded for ${ym}: already used ${existing} day${existing !== 1 ? "s" : ""} this month, max 2 allowed.`); return; }
+    }
+
+    // 2027 onwards: AL against the year's entitlement, PH against credits
+    // earned from public holidays. Also collect the months where this member
+    // is sitting on the maximum PH -- they get a nudge to use some.
+    const nudgeMonths = [];
+    for (const y of [...new Set(entries.map(entryYear))].filter(usesNewRules)) {
+      const yEntries = entries.filter(e => entryYear(e) === y);
+      const alNew = yEntries.filter(e => e.type === "AL").length;
+      const alLeft = alActualOf(selectedMember, y) - plannedAheadCount(requests, memberId, "AL", y);
+      if (alNew > alLeft) { setError(`Not enough AL for ${y}: ${Math.max(alLeft, 0)} day${alLeft !== 1 ? "s" : ""} left, ${alNew} requested.`); return; }
+      const phNew = yEntries.filter(e => e.type === "PH").map(e => e.date);
+      const phBefore = memberPhLedger(requests, labels, memberId, y);
+      if (phNew.length) {
+        const phAfter = memberPhLedger(requests, labels, memberId, y, phNew);
+        const bad = phShortfallIntroduced(phBefore, phAfter);
+        if (bad.length) { const r = phAfter[bad[0]]; setError(`Not enough PH in ${MONTH_NAMES[bad[0]]} ${y}: ${r.available} available, ${r.used} requested. Each public holiday can be used in its own month or the next two.`); return; }
+      } else {
+        new Set(yEntries.map(e => Number(e.date.slice(5, 7)) - 1)).forEach(mi => { if (phBefore[mi].left >= PH_MAX_HELD) nudgeMonths.push(`${MONTH_NAMES[mi]} ${y}`); });
+      }
     }
 
     const byWeek = {};
@@ -1206,24 +1354,21 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
     const finalEntries = entries.map(e => {
       const khConflict = khConflictDates.has(e.date);
-      const ac = requests.filter(r => r.date === e.date && isApproved(r)).length;
-      const slotFull = ac >= settings.maxSlotsPerDay;
-      return { ...e, status: (slotFull || khConflict) ? "pending" : "approved", pendingReason: khConflict ? "keyholder" : slotFull ? "slot" : undefined };
+      return { ...e, status: khConflict ? "pending" : "approved", pendingReason: khConflict ? "keyholder" : undefined };
     });
     const pendingDates = finalEntries.filter(e => e.status === "pending");
-    if (pendingDates.length > 0) { setPendingEntries(finalEntries); setStep(2); return; }
+    if (pendingDates.length > 0 || nudgeMonths.length > 0) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setStep(2); return; }
     onSubmit(buildFinal(finalEntries));
   }
 
   if (step === 2 && pendingEntries) {
     const khDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "keyholder").map(e => e.date);
-    const slotDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "slot").map(e => e.date);
     const aDates = pendingEntries.filter(e => e.status === "approved").map(e => e.date);
     return (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
         <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-            <div className="font-semibold text-slate-800 flex items-center gap-2"><Clock size={16} className="text-hunter-500" />Manager Approval Needed</div>
+            <div className="font-semibold text-slate-800 flex items-center gap-2">{khDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
             <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
@@ -1231,9 +1376,9 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               <div className="font-medium mb-1 flex items-center gap-1.5"><Key size={13} className="text-amber-500" />{khDates.map(fmtDate).join(", ")}</div>
               Another keyholder is already away {khDates.length !== 1 ? "on these dates" : "on this date"}. This needs <span className="font-semibold">manager approval</span> — for urgent cases the manager can approve it directly.
             </div>}
-            {slotDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
-              <div className="font-medium mb-1">{slotDates.map(fmtDate).join(", ")}</div>
-              These date{slotDates.length !== 1 ? "s" : ""} exceed the slot limit and will be <span className="font-semibold">pending</span> until a manager approves them.
+            {phNudgeMonths.length > 0 && <div className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-sm p-3">
+              <div className="font-medium mb-1 flex items-center gap-1.5"><AlertTriangle size={13} className="text-amber-600" />You're holding {PH_MAX_HELD} PH in {phNudgeMonths.join(", ")}</div>
+              {PH_MAX_HELD} is the most anyone can hold — a public holiday earned while you're at {PH_MAX_HELD} is lost. Consider using some of these days as <span className="font-semibold">PH</span> instead. Go back to change the leave type, or submit as is.
             </div>}
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.map(fmtDate).join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
@@ -1277,7 +1422,28 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
           {memberId && selectedMember && (
             <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
-              <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance</div>
+              <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance{nr ? ` · ${startYear}` : ""}</div>
+              {nr ? <>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
+                  <span className={`text-xs font-semibold flex items-center gap-1 ${nr.rangeAl > nr.alLeft ? "text-red-600" : "text-hunter-700"}`}>
+                    {nr.alLeft} left{nr.rangeAl > 0 ? ` · using ${nr.rangeAl}` : ""}{nr.rangeAl > nr.alLeft && <><AlertTriangle size={11} />insufficient</>}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 pl-3.5">
+                  Applied {nr.util.applied} of {nr.util.entitlement} ({nr.util.pct}%) · {nr.util.h1Behind
+                    ? <span className="text-amber-700 font-medium">needs {nr.util.h1Target} by 30 Jun ({nr.util.h1} so far)</span>
+                    : <span className="text-hunter-700">Jan–Jun target met ({nr.util.h1}/{nr.util.h1Target})</span>}
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>Public Holiday (PH)</span>
+                  <span className={`text-xs font-semibold flex items-center gap-1 ${nr.phShort ? "text-red-600" : nr.ph.left >= PH_MAX_HELD ? "text-amber-700" : "text-hunter-700"}`}>
+                    {Math.max(nr.ph.left, 0)} available in {MONTH_NAMES[startMonthIdx].slice(0, 3)}{nr.rangePh > 0 ? ` · using ${nr.rangePh}` : ""}{nr.phShort && <><AlertTriangle size={11} />insufficient</>}
+                  </span>
+                </div>
+                {nr.ph.left >= PH_MAX_HELD && <div className="text-[11px] text-amber-800 pl-3.5">You're at the {PH_MAX_HELD}-PH maximum. New public holidays are lost until you use some.</div>}
+                {nr.ph.expiring > 0 && nr.ph.left > 0 && <div className="text-[11px] text-slate-500 pl-3.5">{Math.min(nr.ph.expiring, nr.ph.left)} PH expire{Math.min(nr.ph.expiring, nr.ph.left) === 1 ? "s" : ""} at the end of {MONTH_NAMES[startMonthIdx]} if unused.</div>}
+              </> : <>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold flex items-center gap-1 ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
@@ -1290,6 +1456,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
               </div>
+              </>}
               {(selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>Child Care Leave (CCL)</span>
@@ -1318,13 +1485,12 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 {range.map(d => {
                   const date = parseDateStr(d);
                   const dLocked = isDateLocked(d, lockedSet);
-                  const ac = requests.filter(r => r.date === d && isApproved(r)).length;
-                  const willPend = !dLocked && ac >= settings.maxSlotsPerDay;
+                  const dFull = !SHIFT_CODES.includes(getType(d)) && requests.filter(r => r.date === d && countsAsLeave(r)).length >= settings.maxSlotsPerDay;
                   const dLabels = (labels || []).filter(l => l.date === d);
                   return (
-                    <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : willPend ? "bg-hunter-50/50" : ""}`}>
+                    <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : dFull ? "bg-slate-100" : ""}`}>
                       <div className="min-w-0">
-                        <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-400" />}{willPend && <Clock size={12} className="text-hunter-400" />}</span>
+                        <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-400" />}{dFull && <span className="text-[10px] font-semibold text-red-700 uppercase">Full</span>}</span>
                         {dLabels.map(l => (
                           <span key={l.id} className="flex items-center gap-1 text-[11px] text-slate-500 truncate">
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>{l.text}
@@ -1338,7 +1504,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked. Green tint = slot full (needs approval). 5+ days in a week = 2 must be OFF.</p>
+              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. 5+ days in a week = 2 must be OFF.</p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
@@ -1361,7 +1527,7 @@ const MANAGER_TABS = [
   { id: "log", label: "All Requests", icon: ClipboardList },
 ];
 
-function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, currentYear, pendingApprovals, showToast }) {
+function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, currentYear, planYear, pendingApprovals, showToast }) {
   const [tab, setTab] = useState("reports");
   const totalAlerts = pendingApprovals;
 
@@ -1407,7 +1573,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
           {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
-          {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={currentYear} labels={labels} showToast={showToast} />}
+          {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={planYear} labels={labels} showToast={showToast} />}
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
           {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
@@ -1541,32 +1707,24 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
-    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: Number(newAl) || 0, phBalance: phCount, cclBalance: 0, alActual: Number(newAl) || 0, phActual: phCount, isKeyholder: false, passcode: null, order: members.length };
-    updateMembers([...members, m]); setNewName(""); setNewAl(14);
+    const al = Number(newAl) || 0;
+    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: al, phBalance: phCount, cclBalance: 0, alActual: al, phActual: phCount, isKeyholder: false, passcode: null, order: members.length, ...(newRules ? { alEntitlements: { [currentYear]: al } } : {}) };
+    updateMembers([...members, m]); setNewName(""); setNewAl(DEFAULT_AL_ENTITLEMENT);
     if (showToast) showToast(`${newName.trim()} added`);
   }
-  function updateAlBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alBalance: Number(v) || 0 } : m)); }
+  // `currentYear` here is the year being planned. From 2027 the AL figures
+  // are stored per year, so last year's numbers don't carry over.
+  const newRules = usesNewRules(currentYear);
+  function setYearField(m, key, v) { return { ...m, [key]: { ...(m[key] || {}), [currentYear]: Number(v) || 0 } }; }
+  function updateAlBal(id, v) { updateMembers(members.map(m => m.id !== id ? m : newRules ? setYearField(m, "alEntitlements", v) : { ...m, alBalance: Number(v) || 0 })); }
   function updatePhBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
   function updateCclBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
-  function updateAlActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alActual: Number(v) || 0 } : m)); }
+  function updateAlActual(id, v) { updateMembers(members.map(m => m.id !== id ? m : newRules ? setYearField(m, "alActuals", v) : { ...m, alActual: Number(v) || 0 })); }
   function updatePhActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phActual: Number(v) || 0 } : m)); }
-  // Days already sitting in the pipeline (approved or pending -- neither is
-  // final yet) for months the calendar hasn't locked for editing. Scoped to
-  // currentYear so it doesn't pull in next year's entitlement across the
-  // Dec/Jan boundary.
-  function plannedAhead(memberId, type) {
-    return requests.filter(r => {
-      if (r.memberId !== memberId || r.type !== type || r.status === "rejected") return false;
-      if (!r.date.startsWith(String(currentYear))) return false;
-      const d = parseDateStr(r.date);
-      return !isMonthLocked(d.getFullYear(), d.getMonth());
-    }).length;
-  }
-  // Actual balance falls back to the Initial Allocation until the manager
-  // explicitly sets it -- otherwise every existing member would show 0 the
-  // moment this field shipped, instead of "same as their allocation so far".
-  function alActualOf(m) { return Number(m.alActual ?? m.alBalance) || 0; }
+  function plannedAhead(memberId, type) { return plannedAheadCount(requests, memberId, type, currentYear); }
   function phActualOf(m) { return Number(m.phActual ?? m.phBalance) || 0; }
+  const planMonth = firstUnlockedMonth();
+  const planMonthIdx = planMonth.year === currentYear ? planMonth.month : 0;
   function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
   function removeMember(id) { const pm = members, pr = requests; const name = members.find(m => m.id === id)?.name || "Member"; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); if (showToast) showToast(`${name} removed`, () => { updateMembers(pm); updateRequests(pr); }); }
@@ -1598,9 +1756,11 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
           // months not yet locked) -- this is the number staff see when
           // deciding whether they can request more AL/PH ahead.
           const alPlanned = plannedAhead(m.id, "AL"); const phPlanned = plannedAhead(m.id, "PH");
-          const alActual = alActualOf(m); const phActual = phActualOf(m);
+          const alActual = alActualOf(m, currentYear); const phActual = phActualOf(m);
           const alRemaining = alActual - alPlanned; const phRemaining = phActual - phPlanned;
           const alOver = alRemaining < 0; const phOver = phRemaining < 0;
+          const util = newRules ? alUtilization(requests, m, currentYear) : null;
+          const phRow = newRules ? memberPhLedger(requests, labels, m.id, currentYear)[planMonthIdx] : null;
           return (
             <div key={m.id} className="border border-slate-100 rounded-sm p-2.5 hover:border-slate-200 transition">
               <div className="flex items-center gap-2 flex-wrap mb-2">
@@ -1618,15 +1778,30 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
               </div>
               <div className="border border-slate-100 rounded-sm overflow-hidden overflow-x-auto custom-scrollbar">
                 <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 px-2 py-1 bg-slate-50 text-[9px] font-semibold text-slate-400 uppercase tracking-wide min-w-[380px]">
-                  <span></span><span title="Initial Allocation">Initial</span><span>Actual</span><span>Planned ahead</span><span>Remaining</span>
+                  <span></span>{newRules ? <span title={`Yearly AL entitlement for ${currentYear} (default ${DEFAULT_AL_ENTITLEMENT})`}>Entitled</span> : <span title="Initial Allocation">Initial</span>}<span>Actual</span><span>Planned ahead</span><span>Remaining</span>
                 </div>
                 <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
                   <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>AL</span>
-                  <input type="number" value={m.alBalance || 0} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title="Initial Allocation — the target staff plan against" />
-                  <input type="number" value={alActualOf(m)} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
+                  <input type="number" min="0" aria-label={`${m.name} AL ${newRules ? `entitlement ${currentYear}` : "initial allocation"}`} value={alEntitlementOf(m, currentYear)} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title={newRules ? `Yearly AL entitlement for ${currentYear}` : "Initial Allocation — the target staff plan against"} />
+                  <input type="number" min="0" aria-label={`${m.name} AL actual`} value={alActual} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
                   <span className={alOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending AL in months not yet locked">{alPlanned}</span>
                   <span className={alOver ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{alRemaining} left{alOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
+                {newRules && (
+                  <div className="px-2 py-1 text-[11px] text-slate-500 border-t border-slate-100 min-w-[380px]">
+                    Applied {util.applied} of {util.entitlement} ({util.pct}%) · {util.h1Behind
+                      ? <span className="text-amber-700 font-semibold">Jan–Jun {util.h1} of {util.h1Target} needed ({Math.round(AL_H1_TARGET * 100)}% by 30 Jun)</span>
+                      : <span className="text-hunter-700">Jan–Jun target met ({util.h1}/{util.h1Target})</span>}
+                  </div>
+                )}
+                {newRules ? (
+                  <div className="grid grid-cols-[44px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
+                    <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>PH</span>
+                    <span className={phRow.shortfall > 0 ? "text-red-500 font-semibold" : phRow.left >= PH_MAX_HELD ? "text-amber-700 font-semibold" : "text-slate-600"}>
+                      Automatic · {phRow.shortfall > 0 ? `${phRow.shortfall} over in ${MONTH_NAMES[planMonthIdx]}` : `${phRow.left} available in ${MONTH_NAMES[planMonthIdx]}`}{phRow.left >= PH_MAX_HELD ? ` (at the ${PH_MAX_HELD} max)` : ""}
+                    </span>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
                   <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>PH</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} title="Initial Allocation — the target staff plan against" />
@@ -1634,6 +1809,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                   <span className={phOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending PH in months not yet locked">{phPlanned}</span>
                   <span className={phOver ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{phRemaining} left{phOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
+                )}
               </div>
               <div className="flex items-center gap-1.5 text-xs mt-2">
                 <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>
@@ -1651,6 +1827,12 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
         <div className="flex items-center gap-1"><span className="text-xs text-slate-500">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-sm px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
         <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Plus size={14} />Add</button>
       </div>
+      {newRules ? (
+        <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-400">
+          AL: everyone is entitled to {DEFAULT_AL_ENTITLEMENT} days in {currentYear} unless you change it above, and should have used {Math.round(AL_H1_TARGET * 100)}% by 30 June.
+          PH: earned automatically, one per public holiday labelled on the calendar (Calendar Labels starting "PH"). Each can be used in its own month or the next two, and nobody holds more than {PH_MAX_HELD} — a holiday earned at {PH_MAX_HELD} is lost.
+        </p>
+      ) : (
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
         <p className="text-xs text-slate-400 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added.</p>
         <ConfirmButton
@@ -1660,6 +1842,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
           onConfirm={() => updateMembers(members.map(m => ({ ...m, phBalance: 11 })))}
         />
       </div>
+      )}
     </div>
   );
 }
@@ -1760,7 +1943,7 @@ function SettingsPanel({ settings, updateSettings }) {
     <div>
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><SettingsIcon size={16} className="text-hunter-600" />Settings</div>
       <div className="flex items-center gap-3 mb-4">
-        <label className="text-sm text-slate-600">Daily leave slots (max approved per day before manager approval required):</label>
+        <label className="text-sm text-slate-600">Daily leave limit (staff on leave per day, pending or approved, A/C shifts not counted). Once reached, the day greys out and takes no more requests:</label>
         <input type="number" min="1" value={settings.maxSlotsPerDay} onChange={e => updateSettings({ ...settings, maxSlotsPerDay: Math.max(1, Number(e.target.value) || 1) })} className={`${cls} w-20`} />
       </div>
       <div className="flex items-center gap-2 flex-wrap">
