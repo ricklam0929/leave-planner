@@ -170,13 +170,12 @@ function countsAsLeave(r) { return r.status !== "rejected" && !SHIFT_CODES.inclu
 // ===================== Leave rules from 2027 =====================
 // AL is a per-year entitlement set per member (default 14). PH is earned
 // automatically: one credit per public holiday labelled on the calendar,
-// usable in the month it falls in plus the next two, with at most 4 held at
-// once -- a holiday earned while already holding 4 is lost. Earlier years
-// keep the old manager-set AL/PH balances.
+// usable from the 1st of the month it falls in and carried forward until
+// used, with at most 4 held at once -- a holiday earned while already holding
+// 4 is lost. Earlier years keep the old manager-set AL/PH balances.
 const RULES_FROM_YEAR = 2027;
 const DEFAULT_AL_ENTITLEMENT = 14;
 const AL_H1_TARGET = 0.45;
-const PH_VALID_MONTHS = 3;
 const PH_MAX_HELD = 4;
 function usesNewRules(year) { return year >= RULES_FROM_YEAR; }
 function alEntitlementOf(m, year) { return usesNewRules(year) ? Number(m.alEntitlements?.[year] ?? DEFAULT_AL_ENTITLEMENT) || 0 : Number(m.alBalance) || 0; }
@@ -203,22 +202,18 @@ function phEarnedByMonth(labels, year) {
   dates.forEach(d => { earned[Number(d.slice(5, 7)) - 1]++; });
   return earned;
 }
-// Month-by-month PH ledger. Credits are spent oldest-first; `shortfall` > 0
-// means that month uses more PH than the member holds.
+// Month-by-month PH balance. `available` = carried in + earned this month
+// (capped at 4); `shortfall` > 0 means that month uses more PH than held.
 function phLedger(earned, useDates, year) {
   const used = Array(12).fill(0);
   useDates.forEach(d => { if (d.startsWith(`${year}-`)) used[Number(d.slice(5, 7)) - 1]++; });
-  let lots = [];
+  let held = 0;
   return earned.map((e, m) => {
-    lots = lots.filter(l => l.left > 0 && m - l.month < PH_VALID_MONTHS);
-    const held = lots.reduce((s, l) => s + l.left, 0);
     const add = Math.min(e, Math.max(PH_MAX_HELD - held, 0));
-    if (add) lots.push({ month: m, left: add });
     const available = held + add;
-    let need = used[m];
-    for (const l of lots) { const t = Math.min(l.left, need); l.left -= t; need -= t; }
-    const expiring = lots.filter(l => m - l.month === PH_VALID_MONTHS - 1).reduce((s, l) => s + l.left, 0);
-    return { earned: e, forfeited: e - add, available, used: used[m], shortfall: need, left: available - used[m] + need, expiring };
+    const shortfall = Math.max(used[m] - available, 0);
+    held = available - used[m] + shortfall;
+    return { earned: e, forfeited: e - add, available, used: used[m], shortfall, left: held };
   });
 }
 // Months (0-11) where adding new PH requests creates or deepens a shortfall.
@@ -251,9 +246,14 @@ function leaveBalanceError(requests, labels, member, entries) {
     const phNew = es.filter(e => e.type === "PH").map(e => e.date);
     if (!phNew.length) continue;
     if (usesNewRules(y)) {
+      const before = memberPhLedger(requests, labels, member.id, y);
       const after = memberPhLedger(requests, labels, member.id, y, phNew);
-      const bad = phShortfallIntroduced(memberPhLedger(requests, labels, member.id, y), after);
-      if (bad.length) { const r = after[bad[0]]; return `Not enough PH in ${MONTH_NAMES[bad[0]]} ${y}: ${r.available} available, ${r.used} requested. Each public holiday can be used in its own month or the next two.`; }
+      const bad = phShortfallIntroduced(before, after);
+      if (bad.length) {
+        const r = after[bad[0]];
+        const excess = after.reduce((s, x) => s + x.shortfall, 0) - before.reduce((s, x) => s + x.shortfall, 0);
+        return `Not enough PH: only ${r.available} PH available in ${MONTH_NAMES[bad[0]]} ${y}, but ${r.used} PH day${r.used !== 1 ? "s" : ""} planned. Please change ${excess} PH day${excess !== 1 ? "s" : ""} to another leave type.`;
+      }
     } else {
       // Before 2027: at most 2 PH a month.
       const inMonth = ym => memberYearRequests(requests, member.id, "PH", y).filter(r => r.date.startsWith(ym)).length + phNew.filter(d => d.startsWith(ym)).length;
@@ -1475,7 +1475,6 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   </span>
                 </div>
                 {nr.ph.left >= PH_MAX_HELD && <div className="text-[11px] text-amber-800 pl-3.5">You're at the {PH_MAX_HELD}-PH maximum. New public holidays are lost until you use some.</div>}
-                {nr.ph.expiring > 0 && nr.ph.left > 0 && <div className="text-[11px] text-slate-500 pl-3.5">{Math.min(nr.ph.expiring, nr.ph.left)} PH expire{Math.min(nr.ph.expiring, nr.ph.left) === 1 ? "s" : ""} at the end of {MONTH_NAMES[startMonthIdx]} if unused.</div>}
               </> : <>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
@@ -1864,7 +1863,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
       {newRules ? (
         <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-400">
           AL: everyone is entitled to {DEFAULT_AL_ENTITLEMENT} days in {currentYear} unless you change it above, and should have used {Math.round(AL_H1_TARGET * 100)}% by 30 June.
-          PH: earned automatically, one per public holiday labelled on the calendar (Calendar Labels starting "PH"). Each can be used in its own month or the next two, and nobody holds more than {PH_MAX_HELD} — a holiday earned at {PH_MAX_HELD} is lost.
+          PH: earned automatically, one per public holiday labelled on the calendar (Calendar Labels starting "PH"). Each can be used from the 1st of its month and carries forward until used; nobody holds more than {PH_MAX_HELD} — a holiday earned at {PH_MAX_HELD} is lost.
         </p>
       ) : (
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
