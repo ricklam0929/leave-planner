@@ -235,10 +235,39 @@ function memberCclLedger(requests, member, year, extraDates = []) {
   const dates = memberYearRequests(requests, member.id, "CCL", year).map(r => r.date).concat(extraDates);
   return creditLedger(cclEarnedByMonth(member.cclBalance), dates, year);
 }
-// Same check for changing an existing request's type.
-function editBalanceError(requests, labels, members, updated) {
+// Week rule: in any Mon-Sun week where the member has 5 or more days entered
+// (this request plus what's already there), at least 2 must be OFF. Only
+// weeks this request adds non-OFF days to are checked, so a week that's
+// already short can still be fixed by adding OFF days.
+function weekRuleError(requests, member, entries) {
+  const weekOf = d => toDateStr(mondayOf(parseDateStr(d)));
+  for (const wk of new Set(entries.filter(e => e.type !== "OFF").map(e => weekOf(e.date)))) {
+    const types = requests.filter(r => r.memberId === member.id && r.status !== "rejected" && weekOf(r.date) === wk).map(r => r.type)
+      .concat(entries.filter(e => weekOf(e.date) === wk).map(e => e.type));
+    const off = types.filter(t => t === "OFF").length;
+    if (types.length >= 5 && off < 2) return `Week of ${fmtDate(wk)}: ${types.length} days entered but only ${off} OFF. Any week with 5 or more days needs at least 2 days set to OFF.`;
+  }
+  return null;
+}
+// Two keyholders can't be off on the same day (pending or approved; A/C
+// working shifts don't count as off).
+function keyholderClashError(requests, members, member, entries) {
+  if (!member.isKeyholder) return null;
+  const others = new Set(members.filter(m => m.id !== member.id && m.isKeyholder).map(m => m.id));
+  for (const e of entries) {
+    if (SHIFT_CODES.includes(e.type)) continue;
+    const clash = requests.find(r => others.has(r.memberId) && r.date === e.date && countsAsLeave(r));
+    if (clash) return `${members.find(m => m.id === clash.memberId)?.name || "Another keyholder"} (keyholder) is already off on ${fmtDate(e.date)}. Two keyholders can't be off on the same day.`;
+  }
+  return null;
+}
+// Checks for changing an existing request's type.
+function editRequestError(requests, labels, members, updated) {
   const member = members.find(m => m.id === updated.memberId);
-  return member ? leaveBalanceError(requests.filter(r => r.id !== updated.id), labels, member, [{ date: updated.date, type: updated.type }]) : null;
+  if (!member) return null;
+  const others = requests.filter(r => r.id !== updated.id);
+  const entries = [{ date: updated.date, type: updated.type }];
+  return leaveBalanceError(others, labels, member, entries) || weekRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
 }
 // Error message if `entries` ({date, type}) would use more AL, PH or CCL than
 // `member` has, else null. Balances are per year of the entry; pending
@@ -1257,7 +1286,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
       </div>
       {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
       {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => handleDeleteAfterPasscode(passcodeForDelete)} />}
-      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editBalanceError(allRequests, labels, members, u)} />}
+      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editRequestError(allRequests, labels, members, u)} />}
     </div>
   );
 }
@@ -1381,34 +1410,18 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       new Set(yEntries.map(e => Number(e.date.slice(5, 7)) - 1)).forEach(mi => { if (phBefore[mi].left >= PH_MAX_HELD) nudgeMonths.push(`${MONTH_NAMES[mi]} ${y}`); });
     }
 
-    const byWeek = {};
-    entries.forEach(e => { const k = toDateStr(mondayOf(parseDateStr(e.date))); (byWeek[k] = byWeek[k] || []).push(e); });
-    for (const [k, days] of Object.entries(byWeek)) {
-      if (days.length >= 5) { const off = days.filter(d => d.type === "OFF").length; if (off < 2) { setError(`Week of ${k}: ${days.length} days, only ${off} set to OFF (need 2).`); return; } }
-    }
-
-    // Keyholder overlap: another keyholder can't be away on the same day, even for
-    // one day — except shift codes (A/C), which mean "working", not "away". Rather
-    // than blocking outright, these days route to manager approval (for genuinely
-    // urgent cases the manager can still approve on the spot).
-    const member = members.find(m => m.id === memberId);
-    const khConflictDates = new Set();
-    if (member?.isKeyholder) {
-      const newLeaveDates = entries.filter(e => !SHIFT_CODES.includes(e.type)).map(e => e.date);
-      for (const kh of members.filter(m => m.id !== memberId && m.isKeyholder)) {
-        const khLeaveDates = new Set(requests.filter(r => r.memberId === kh.id && isApproved(r) && !SHIFT_CODES.includes(r.type)).map(r => r.date));
-        newLeaveDates.forEach(d => { if (khLeaveDates.has(d)) khConflictDates.add(d); });
-      }
-    }
+    // 5+ days in a week need 2 OFF (counting what's already entered), and two
+    // keyholders can't be off on the same day.
+    const ruleErr = weekRuleError(requests, selectedMember, entries) || keyholderClashError(requests, members, selectedMember, entries);
+    if (ruleErr) { setError(ruleErr); return; }
 
     // All checks passed — verify identity only now, at the point of commitment
     if (!managerAuthed && !passcodeVerified && !passcodeOk) { setShowPasscode(true); return; }
 
+    // RO (time in-lieu off) from staff always needs the manager's OK.
     const finalEntries = entries.map(e => {
-      const khConflict = khConflictDates.has(e.date);
-      // RO (time in-lieu off) always needs the manager's OK.
       const roApproval = e.type === "RO" && !managerAuthed;
-      return { ...e, status: khConflict || roApproval ? "pending" : "approved", pendingReason: khConflict ? "keyholder" : roApproval ? "ro" : undefined };
+      return { ...e, status: roApproval ? "pending" : "approved", pendingReason: roApproval ? "ro" : undefined };
     });
     const pendingDates = finalEntries.filter(e => e.status === "pending");
     if (pendingDates.length > 0 || nudgeMonths.length > 0) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setStep(2); return; }
@@ -1416,21 +1429,16 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   }
 
   if (step === 2 && pendingEntries) {
-    const khDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "keyholder").map(e => e.date);
     const roDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "ro").map(e => e.date);
     const aDates = pendingEntries.filter(e => e.status === "approved").map(e => e.date);
     return (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
         <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-            <div className="font-semibold text-slate-800 flex items-center gap-2">{khDates.length > 0 || roDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
+            <div className="font-semibold text-slate-800 flex items-center gap-2">{roDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
             <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
-            {khDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
-              <div className="font-medium mb-1 flex items-center gap-1.5"><Key size={13} className="text-amber-500" />{khDates.map(fmtDate).join(", ")}</div>
-              Another keyholder is already away {khDates.length !== 1 ? "on these dates" : "on this date"}. This needs <span className="font-semibold">manager approval</span> — for urgent cases the manager can approve it directly.
-            </div>}
             {roDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
               <div className="font-medium mb-1">{roDates.map(fmtDate).join(", ")}</div>
               Time in-lieu Off (RO) needs <span className="font-semibold">manager approval</span>. {roDates.length !== 1 ? "These days stay" : "This day stays"} pending until the manager approves.
@@ -2075,7 +2083,7 @@ function LogPanel({ members, requests, updateRequests, currentYear, labels }) {
           );
         })}
       </div>
-      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editBalanceError(requests, labels, members, u)} />}
+      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editRequestError(requests, labels, members, u)} />}
     </div>
   );
 }
