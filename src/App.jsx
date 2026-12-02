@@ -202,25 +202,38 @@ function phEarnedByMonth(labels, year) {
   dates.forEach(d => { earned[Number(d.slice(5, 7)) - 1]++; });
   return earned;
 }
-// Month-by-month PH balance. `available` = carried in + earned this month
-// (capped at 4); `shortfall` > 0 means that month uses more PH than held.
-function phLedger(earned, useDates, year) {
+// CCL from 2027 is earned through the year rather than all on 1 Jan: by
+// month m the member has earned ceil(entitlement x (m+1)/12) -- a 6-day
+// entitlement gives 1 day at the start of Jan, Mar, May, Jul, Sep and Nov.
+function cclEarnedByMonth(entitlement) {
+  const total = Math.max(Number(entitlement) || 0, 0);
+  const cum = m => Math.min(total, Math.ceil((total * (m + 1)) / 12));
+  return Array.from({ length: 12 }, (_, m) => cum(m) - (m ? cum(m - 1) : 0));
+}
+// Month-by-month balance of an earned leave type. `available` = carried in +
+// earned this month (up to `cap` held); `shortfall` > 0 means that month
+// uses more than is held. Unused days carry forward until used.
+function creditLedger(earned, useDates, year, cap = Infinity) {
   const used = Array(12).fill(0);
   useDates.forEach(d => { if (d.startsWith(`${year}-`)) used[Number(d.slice(5, 7)) - 1]++; });
   let held = 0;
   return earned.map((e, m) => {
-    const add = Math.min(e, Math.max(PH_MAX_HELD - held, 0));
+    const add = Math.min(e, Math.max(cap - held, 0));
     const available = held + add;
     const shortfall = Math.max(used[m] - available, 0);
     held = available - used[m] + shortfall;
     return { earned: e, forfeited: e - add, available, used: used[m], shortfall, left: held };
   });
 }
-// Months (0-11) where adding new PH requests creates or deepens a shortfall.
-function phShortfallIntroduced(before, after) { return after.map((r, i) => (r.shortfall > before[i].shortfall ? i : -1)).filter(i => i >= 0); }
+// Months (0-11) where adding new requests creates or deepens a shortfall.
+function shortfallIntroduced(before, after) { return after.map((r, i) => (r.shortfall > before[i].shortfall ? i : -1)).filter(i => i >= 0); }
 function memberPhLedger(requests, labels, memberId, year, extraDates = []) {
   const dates = memberYearRequests(requests, memberId, "PH", year).map(r => r.date).concat(extraDates);
-  return phLedger(phEarnedByMonth(labels, year), dates, year);
+  return creditLedger(phEarnedByMonth(labels, year), dates, year, PH_MAX_HELD);
+}
+function memberCclLedger(requests, member, year, extraDates = []) {
+  const dates = memberYearRequests(requests, member.id, "CCL", year).map(r => r.date).concat(extraDates);
+  return creditLedger(cclEarnedByMonth(member.cclBalance), dates, year);
 }
 // Same check for changing an existing request's type.
 function editBalanceError(requests, labels, members, updated) {
@@ -238,23 +251,28 @@ function leaveBalanceError(requests, labels, member, entries) {
     const want = t => es.filter(e => e.type === t).length;
     const used = t => memberYearRequests(requests, member.id, t, y).length;
     const check = (t, left) => (want(t) > left ? `Not enough ${t} for ${y}: ${days(Math.max(left, 0))} left, ${want(t)} requested.` : null);
-    const err = check("CCL", (Number(member.cclBalance) || 0) - used("CCL"))
-      || (usesNewRules(y)
-        ? check("AL", alActualOf(member, y) - plannedAheadCount(requests, member.id, "AL", y))
-        : check("AL", (Number(member.alBalance) || 0) - used("AL")) || check("PH", (Number(member.phBalance) || 0) - used("PH")));
+    const err = usesNewRules(y)
+      ? check("AL", alActualOf(member, y) - plannedAheadCount(requests, member.id, "AL", y))
+      : check("CCL", (Number(member.cclBalance) || 0) - used("CCL")) || check("AL", (Number(member.alBalance) || 0) - used("AL")) || check("PH", (Number(member.phBalance) || 0) - used("PH"));
     if (err) return err;
-    const phNew = es.filter(e => e.type === "PH").map(e => e.date);
-    if (!phNew.length) continue;
     if (usesNewRules(y)) {
-      const before = memberPhLedger(requests, labels, member.id, y);
-      const after = memberPhLedger(requests, labels, member.id, y, phNew);
-      const bad = phShortfallIntroduced(before, after);
-      if (bad.length) {
+      // PH and CCL are earned month by month: check each month's balance.
+      const ledgers = { PH: extra => memberPhLedger(requests, labels, member.id, y, extra), CCL: extra => memberCclLedger(requests, member, y, extra) };
+      for (const [t, ledgerOf] of Object.entries(ledgers)) {
+        const newDates = es.filter(e => e.type === t).map(e => e.date);
+        if (!newDates.length) continue;
+        const before = ledgerOf([]);
+        const after = ledgerOf(newDates);
+        const bad = shortfallIntroduced(before, after);
+        if (!bad.length) continue;
         const r = after[bad[0]];
         const excess = after.reduce((s, x) => s + x.shortfall, 0) - before.reduce((s, x) => s + x.shortfall, 0);
-        return `Not enough PH: only ${r.available} PH available in ${MONTH_NAMES[bad[0]]} ${y}, but ${r.used} PH day${r.used !== 1 ? "s" : ""} planned. Please change ${excess} PH day${excess !== 1 ? "s" : ""} to another leave type.`;
+        return `Not enough ${t}: only ${r.available} ${t} available in ${MONTH_NAMES[bad[0]]} ${y}, but ${r.used} ${t} day${r.used !== 1 ? "s" : ""} planned.${t === "CCL" ? " CCL is earned through the year and can't be taken in advance." : ""} Please change ${excess} ${t} day${excess !== 1 ? "s" : ""} to another leave type.`;
       }
-    } else {
+      continue;
+    }
+    const phNew = es.filter(e => e.type === "PH").map(e => e.date);
+    if (phNew.length) {
       // Before 2027: at most 2 PH a month.
       const inMonth = ym => memberYearRequests(requests, member.id, "PH", y).filter(r => r.date.startsWith(ym)).length + phNew.filter(d => d.startsWith(ym)).length;
       const over = phNew.map(d => d.slice(0, 7)).find(ym => inMonth(ym) > 2);
@@ -699,7 +717,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     const phOver = phToRequest < 0;
     const cclTotal = m.cclBalance || 0;
     const cclUsedN = requests.filter(r => r.memberId === m.id && r.type === "CCL" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
-    const cclLeft = Math.max(cclTotal - cclUsedN, 0);
+    const cclLeft = newRules ? Math.max(memberCclLedger(requests, m, currentYear)[planMonthIdx].left, 0) : Math.max(cclTotal - cclUsedN, 0);
     return { ...m, alActual, alPlanned, phPlanned, alToRequest, phToRequest, phAtCap, util, warn, alOver, phOver, cclTotal, cclUsedN, cclLeft };
     }).sort((a, b) => b.alToRequest - a.alToRequest);
   }, [members, requests, labels, currentYear, newRules, planMonthIdx]);
@@ -839,7 +857,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                   "bg-slate-100 text-slate-600 border border-slate-200"
                 }`} style={{ fontStyle: "italic" }}>{m.alToRequest} AL</div>
                 <div title={newRules ? `PH still available to use in ${MONTH_NAMES[planMonthIdx]} (max ${PH_MAX_HELD} held)` : undefined} className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phAtCap ? "bg-amber-50 text-amber-800 border border-amber-300" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && !m.phAtCap && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}40`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
-                {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}40`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
+                {m.cclTotal > 0 && <div title={newRules ? `CCL available in ${MONTH_NAMES[planMonthIdx]} (earned through the year from ${m.cclTotal} days)` : undefined} className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}40`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
               </div>
               {newRules ? (
                 // Utilization bar — AL applied out of the yearly entitlement, with a tick at the June target
@@ -1216,7 +1234,9 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                 <div className="flex justify-between"><span>AL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.alBalance || 0) - alUsed(selectedMember.id, dateYear), 0)} left ({alUsed(selectedMember.id, dateYear)} used of {selectedMember.alBalance || 0})</span></div>
                 <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, dateYear), 0)} left ({phUsed(selectedMember.id, dateYear)} used of {selectedMember.phBalance || 0})</span></div>
               </>}
-              {(selectedMember.cclBalance || 0) > 0 && <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, dateYear), 0)} left ({cclUsed(selectedMember.id, dateYear)} used of {selectedMember.cclBalance || 0})</span></div>}
+              {(selectedMember.cclBalance || 0) > 0 && (usesNewRules(dateYear)
+                ? <div className="flex justify-between"><span>CCL in {MONTH_NAMES[date.getMonth()]}:</span><span className="font-semibold text-slate-700">{Math.max(memberCclLedger(allRequests, selectedMember, dateYear)[date.getMonth()].left, 0)} available (of {selectedMember.cclBalance} a year)</span></div>
+                : <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, dateYear), 0)} left ({cclUsed(selectedMember.id, dateYear)} used of {selectedMember.cclBalance || 0})</span></div>)}
             </div>
             <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests in {dateYear}</div>
             <div className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
@@ -1287,15 +1307,21 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const nr = selectedMember && newRules ? (() => {
     const rangePh = range.filter(d => getType(d) === "PH" && d.startsWith(`${startYear}-`));
     const rangeAl = range.filter(d => getType(d) === "AL" && d.startsWith(`${startYear}-`)).length;
+    const rangeCcl = range.filter(d => getType(d) === "CCL" && d.startsWith(`${startYear}-`));
     const phBefore = memberPhLedger(requests, labels, memberId, startYear);
     const phAfter = memberPhLedger(requests, labels, memberId, startYear, rangePh);
+    const cclBefore = memberCclLedger(requests, selectedMember, startYear);
+    const cclAfter = memberCclLedger(requests, selectedMember, startYear, rangeCcl);
     return {
       util: alUtilization(requests, selectedMember, startYear),
       alLeft: alActualOf(selectedMember, startYear) - plannedAheadCount(requests, memberId, "AL", startYear),
       rangeAl,
       rangePh: rangePh.length,
       ph: phBefore[startMonthIdx],
-      phShort: phShortfallIntroduced(phBefore, phAfter).length > 0,
+      phShort: shortfallIntroduced(phBefore, phAfter).length > 0,
+      rangeCcl: rangeCcl.length,
+      ccl: cclBefore[startMonthIdx],
+      cclShort: shortfallIntroduced(cclBefore, cclAfter).length > 0,
     };
   })() : null;
 
@@ -1475,6 +1501,14 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   </span>
                 </div>
                 {nr.ph.left >= PH_MAX_HELD && <div className="text-[11px] text-amber-800 pl-3.5">You're at the {PH_MAX_HELD}-PH maximum. New public holidays are lost until you use some.</div>}
+                {(selectedMember.cclBalance || 0) > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>Child Care Leave (CCL)</span>
+                    <span className={`text-xs font-semibold flex items-center gap-1 ${nr.cclShort ? "text-red-600" : "text-hunter-700"}`}>
+                      {Math.max(nr.ccl.left, 0)} available in {MONTH_NAMES[startMonthIdx].slice(0, 3)}{nr.rangeCcl > 0 ? ` · using ${nr.rangeCcl}` : ""}{nr.cclShort && <><AlertTriangle size={11} />insufficient</>}
+                    </span>
+                  </div>
+                )}
               </> : <>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
@@ -1489,7 +1523,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 </span>
               </div>
               </>}
-              {(selectedMember?.cclBalance || 0) > 0 && (
+              {!nr && (selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>Child Care Leave (CCL)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
@@ -1782,7 +1816,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
       <div className="space-y-2">
         {members.map((m, i) => {
           const cu = cclUsed(m.id, currentYear);
-          const cr = Math.max((m.cclBalance || 0) - cu, 0);
+          const cr = newRules ? Math.max(memberCclLedger(requests, m, currentYear)[planMonthIdx].left, 0) : Math.max((m.cclBalance || 0) - cu, 0);
           const reqCount = requests.filter(r => r.memberId === m.id).length;
           // Remaining = what's actually left (Actual balance) minus what's
           // already sitting in the future pipeline (approved or pending in
@@ -1848,7 +1882,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                 <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>
                 <span className="text-slate-500 font-medium">CCL:</span>
                 <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
-                <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} left</span>
+                <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} {newRules ? `available in ${MONTH_NAMES[planMonthIdx]} (of ${m.cclBalance || 0} a year)` : "left"}</span>
               </div>
             </div>
           );
@@ -1864,6 +1898,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
         <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-400">
           AL: everyone is entitled to {DEFAULT_AL_ENTITLEMENT} days in {currentYear} unless you change it above, and should have used {Math.round(AL_H1_TARGET * 100)}% by 30 June.
           PH: earned automatically, one per public holiday labelled on the calendar (Calendar Labels starting "PH"). Each can be used from the 1st of its month and carries forward until used; nobody holds more than {PH_MAX_HELD} — a holiday earned at {PH_MAX_HELD} is lost.
+          CCL: the yearly number above is earned through the year (6 days = 1 every two months, from Jan) and carries forward until used; it can't be taken in advance.
         </p>
       ) : (
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
