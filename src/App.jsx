@@ -227,6 +227,42 @@ function memberPhLedger(requests, labels, memberId, year, extraDates = []) {
   const dates = memberYearRequests(requests, memberId, "PH", year).map(r => r.date).concat(extraDates);
   return phLedger(phEarnedByMonth(labels, year), dates, year);
 }
+// Same check for changing an existing request's type.
+function editBalanceError(requests, labels, members, updated) {
+  const member = members.find(m => m.id === updated.memberId);
+  return member ? leaveBalanceError(requests.filter(r => r.id !== updated.id), labels, member, [{ date: updated.date, type: updated.type }]) : null;
+}
+// Error message if `entries` ({date, type}) would use more AL, PH or CCL than
+// `member` has, else null. Balances are per year of the entry; pending
+// requests count as used. `requests` must not already contain the entries.
+function leaveBalanceError(requests, labels, member, entries) {
+  const days = n => `${n} day${n !== 1 ? "s" : ""}`;
+  const years = [...new Set(entries.map(e => Number(e.date.slice(0, 4))))];
+  for (const y of years) {
+    const es = entries.filter(e => e.date.startsWith(`${y}-`));
+    const want = t => es.filter(e => e.type === t).length;
+    const used = t => memberYearRequests(requests, member.id, t, y).length;
+    const check = (t, left) => (want(t) > left ? `Not enough ${t} for ${y}: ${days(Math.max(left, 0))} left, ${want(t)} requested.` : null);
+    const err = check("CCL", (Number(member.cclBalance) || 0) - used("CCL"))
+      || (usesNewRules(y)
+        ? check("AL", alActualOf(member, y) - plannedAheadCount(requests, member.id, "AL", y))
+        : check("AL", (Number(member.alBalance) || 0) - used("AL")) || check("PH", (Number(member.phBalance) || 0) - used("PH")));
+    if (err) return err;
+    const phNew = es.filter(e => e.type === "PH").map(e => e.date);
+    if (!phNew.length) continue;
+    if (usesNewRules(y)) {
+      const after = memberPhLedger(requests, labels, member.id, y, phNew);
+      const bad = phShortfallIntroduced(memberPhLedger(requests, labels, member.id, y), after);
+      if (bad.length) { const r = after[bad[0]]; return `Not enough PH in ${MONTH_NAMES[bad[0]]} ${y}: ${r.available} available, ${r.used} requested. Each public holiday can be used in its own month or the next two.`; }
+    } else {
+      // Before 2027: at most 2 PH a month.
+      const inMonth = ym => memberYearRequests(requests, member.id, "PH", y).filter(r => r.date.startsWith(ym)).length + phNew.filter(d => d.startsWith(ym)).length;
+      const over = phNew.map(d => d.slice(0, 7)).find(ym => inMonth(ym) > 2);
+      if (over) return `PH limit exceeded for ${over}: max 2 a month.`;
+    }
+  }
+  return null;
+}
 
 // Shared sub-head style for calendar-view cards ("Your requests", "Leave
 // types", "Leave Balance Summary") so every section reads as the same
@@ -1033,10 +1069,17 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
 }
 
 // ===================== Edit Request Modal =====================
-function EditRequestModal({ request, onSave, onClose }) {
+function EditRequestModal({ request, onSave, onClose, validate }) {
   const [type, setType] = useState(request.type);
   const [reason, setReason] = useState(request.reason || "");
+  const [error, setError] = useState("");
   useEscape(onClose);
+  function save() {
+    const updated = { ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() };
+    const err = type !== request.type && validate ? validate(updated) : null;
+    if (err) { setError(err); return; }
+    onSave(updated);
+  }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
@@ -1049,7 +1092,8 @@ function EditRequestModal({ request, onSave, onClose }) {
             <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
-          <button onClick={() => onSave({ ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() })} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Save changes</button>
+          {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
+          <button onClick={save} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Save changes</button>
         </div>
       </div>
     </div>
@@ -1073,7 +1117,14 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
   const [passcodeForDelete, setPasscodeForDelete] = useState(null);
   const [editingRequest, setEditingRequest] = useState(null);
   useEscape(onClose);
-  function handleSaveEdit(updated) { updateRequests(allRequests.map(r => r.id === updated.id ? updated : r)); setEditingRequest(null); }
+  function handleSaveEdit(updated) {
+    // Staff switching a day to RO need the manager's OK; switching a pending
+    // RO to another type drops that hold (the balance check already ran).
+    let next = updated;
+    if (!managerAuthed && updated.type === "RO" && editingRequest.type !== "RO") next = { ...updated, status: "pending", pendingReason: "ro" };
+    else if (updated.type !== "RO" && updated.pendingReason === "ro") next = { ...updated, status: "approved", pendingReason: undefined };
+    updateRequests(allRequests.map(r => r.id === next.id ? next : r)); setEditingRequest(null);
+  }
   function handleDeleteAfterPasscode(r) { updateRequests(allRequests.filter(x => x.id !== r.id)); setPasscodeForDelete(null); if (showToast) showToast("Leave request deleted"); }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
@@ -1186,7 +1237,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
       </div>
       {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
       {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => handleDeleteAfterPasscode(passcodeForDelete)} />}
-      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} />}
+      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editBalanceError(allRequests, labels, members, u)} />}
     </div>
   );
 }
@@ -1216,7 +1267,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const alRemaining = (selectedMember?.alBalance || 0) - alUsedCount;
   const phUsedCount = selectedMember ? requests.filter(r => r.memberId === memberId && r.type === "PH" && r.date.startsWith(String(thisYear)) && isApproved(r)).length : 0;
   const phRemaining = (selectedMember?.phBalance || 0) - phUsedCount;
-  const cclUsedCount = selectedMember ? requests.filter(r => r.memberId === memberId && r.type === "CCL" && r.date.startsWith(String(thisYear)) && isApproved(r)).length : 0;
+  const cclUsedCount = selectedMember ? memberYearRequests(requests, memberId, "CCL", parseDateStr(start || initialDate).getFullYear()).length : 0;
   const cclRemaining = (selectedMember?.cclBalance || 0) - cclUsedCount;
 
   const range = parseDateStr(end) >= parseDateStr(start) ? dateRangeArr(start, end) : [];
@@ -1290,43 +1341,18 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     }).map(e => e.date);
     if (gapDates.length) { const shown = gapDates.slice(0, 3).map(fmtDate).join(", "); const extra = gapDates.length > 3 ? ` and ${gapDates.length - 3} more` : ""; setError(`Leaves a one-day gap for this member on: ${shown}${extra}. Request the gap day too, or mark it as a working shift (A/C).`); return; }
 
-    const entryYear = e => Number(e.date.slice(0, 4));
-    // Before 2027: the old manager-set AL/PH balances and the 2-PH-a-month cap.
-    const legacyEntries = entries.filter(e => !usesNewRules(entryYear(e)));
-    const alReq = legacyEntries.filter(e => e.type === "AL").length;
-    if (alReq > alRemaining) { setError(`Insufficient AL balance: ${alRemaining} day${alRemaining !== 1 ? "s" : ""} remaining, ${alReq} requested.`); return; }
-    const phReq = legacyEntries.filter(e => e.type === "PH").length;
-    if (phReq > phRemaining) { setError(`Insufficient PH balance: ${phRemaining} day${phRemaining !== 1 ? "s" : ""} remaining, ${phReq} requested.`); return; }
-    const cclReq = entries.filter(e => e.type === "CCL").length;
-    if (cclReq > 0 && cclReq > cclRemaining) { setError(`Insufficient CCL balance: ${cclRemaining} day${cclRemaining !== 1 ? "s" : ""} remaining, ${cclReq} requested.`); return; }
+    // Not enough AL / PH / CCL: the request doesn't go through.
+    const balanceErr = leaveBalanceError(requests, labels, selectedMember, entries);
+    if (balanceErr) { setError(balanceErr); return; }
 
-    const phByMonth = {};
-    legacyEntries.filter(e => e.type === "PH").forEach(e => { const ym = e.date.slice(0, 7); phByMonth[ym] = (phByMonth[ym] || 0) + 1; });
-    const existingPhByMonth = {};
-    requests.filter(r => r.memberId === memberId && r.type === "PH" && isApproved(r)).forEach(r => { const ym = r.date.slice(0, 7); existingPhByMonth[ym] = (existingPhByMonth[ym] || 0) + 1; });
-    for (const [ym, count] of Object.entries(phByMonth)) {
-      const existing = existingPhByMonth[ym] || 0;
-      if (existing + count > 2) { setError(`PH limit exceeded for ${ym}: already used ${existing} day${existing !== 1 ? "s" : ""} this month, max 2 allowed.`); return; }
-    }
-
-    // 2027 onwards: AL against the year's entitlement, PH against credits
-    // earned from public holidays. Also collect the months where this member
-    // is sitting on the maximum PH -- they get a nudge to use some.
+    // 2027 onwards: months where this member is sitting on the maximum PH
+    // (and isn't using any here) get a nudge to use some.
     const nudgeMonths = [];
-    for (const y of [...new Set(entries.map(entryYear))].filter(usesNewRules)) {
-      const yEntries = entries.filter(e => entryYear(e) === y);
-      const alNew = yEntries.filter(e => e.type === "AL").length;
-      const alLeft = alActualOf(selectedMember, y) - plannedAheadCount(requests, memberId, "AL", y);
-      if (alNew > alLeft) { setError(`Not enough AL for ${y}: ${Math.max(alLeft, 0)} day${alLeft !== 1 ? "s" : ""} left, ${alNew} requested.`); return; }
-      const phNew = yEntries.filter(e => e.type === "PH").map(e => e.date);
+    for (const y of [...new Set(entries.map(e => Number(e.date.slice(0, 4))))].filter(usesNewRules)) {
+      const yEntries = entries.filter(e => e.date.startsWith(`${y}-`));
+      if (yEntries.some(e => e.type === "PH")) continue;
       const phBefore = memberPhLedger(requests, labels, memberId, y);
-      if (phNew.length) {
-        const phAfter = memberPhLedger(requests, labels, memberId, y, phNew);
-        const bad = phShortfallIntroduced(phBefore, phAfter);
-        if (bad.length) { const r = phAfter[bad[0]]; setError(`Not enough PH in ${MONTH_NAMES[bad[0]]} ${y}: ${r.available} available, ${r.used} requested. Each public holiday can be used in its own month or the next two.`); return; }
-      } else {
-        new Set(yEntries.map(e => Number(e.date.slice(5, 7)) - 1)).forEach(mi => { if (phBefore[mi].left >= PH_MAX_HELD) nudgeMonths.push(`${MONTH_NAMES[mi]} ${y}`); });
-      }
+      new Set(yEntries.map(e => Number(e.date.slice(5, 7)) - 1)).forEach(mi => { if (phBefore[mi].left >= PH_MAX_HELD) nudgeMonths.push(`${MONTH_NAMES[mi]} ${y}`); });
     }
 
     const byWeek = {};
@@ -1354,7 +1380,9 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
     const finalEntries = entries.map(e => {
       const khConflict = khConflictDates.has(e.date);
-      return { ...e, status: khConflict ? "pending" : "approved", pendingReason: khConflict ? "keyholder" : undefined };
+      // RO (time in-lieu off) always needs the manager's OK.
+      const roApproval = e.type === "RO" && !managerAuthed;
+      return { ...e, status: khConflict || roApproval ? "pending" : "approved", pendingReason: khConflict ? "keyholder" : roApproval ? "ro" : undefined };
     });
     const pendingDates = finalEntries.filter(e => e.status === "pending");
     if (pendingDates.length > 0 || nudgeMonths.length > 0) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setStep(2); return; }
@@ -1363,18 +1391,23 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
   if (step === 2 && pendingEntries) {
     const khDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "keyholder").map(e => e.date);
+    const roDates = pendingEntries.filter(e => e.status === "pending" && e.pendingReason === "ro").map(e => e.date);
     const aDates = pendingEntries.filter(e => e.status === "approved").map(e => e.date);
     return (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
         <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-            <div className="font-semibold text-slate-800 flex items-center gap-2">{khDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
+            <div className="font-semibold text-slate-800 flex items-center gap-2">{khDates.length > 0 || roDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
             <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
           </div>
           <div className="p-4 space-y-3">
             {khDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
               <div className="font-medium mb-1 flex items-center gap-1.5"><Key size={13} className="text-amber-500" />{khDates.map(fmtDate).join(", ")}</div>
               Another keyholder is already away {khDates.length !== 1 ? "on these dates" : "on this date"}. This needs <span className="font-semibold">manager approval</span> — for urgent cases the manager can approve it directly.
+            </div>}
+            {roDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
+              <div className="font-medium mb-1">{roDates.map(fmtDate).join(", ")}</div>
+              Time in-lieu Off (RO) needs <span className="font-semibold">manager approval</span>. {roDates.length !== 1 ? "These days stay" : "This day stays"} pending until the manager approves.
             </div>}
             {phNudgeMonths.length > 0 && <div className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-sm p-3">
               <div className="font-medium mb-1 flex items-center gap-1.5"><AlertTriangle size={13} className="text-amber-600" />You're holding {PH_MAX_HELD} PH in {phNudgeMonths.join(", ")}</div>
@@ -1577,7 +1610,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
           {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
-          {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} currentYear={currentYear} />}
+          {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} currentYear={currentYear} labels={labels} />}
         </div>
       </div>
     </div>
@@ -1648,6 +1681,7 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                       <div className="flex-1 min-w-[180px]">
                         <div className="font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                           {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
+                          {r.pendingReason === "ro" && <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-2 py-0.5">RO needs approval</span>}
                         </div>
                         {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
                         <div className="text-xs text-slate-400">
@@ -1957,7 +1991,7 @@ function SettingsPanel({ settings, updateSettings }) {
 }
 
 // ---------- All Requests ----------
-function LogPanel({ members, requests, updateRequests, currentYear }) {
+function LogPanel({ members, requests, updateRequests, currentYear, labels }) {
   const [editingRequest, setEditingRequest] = useState(null);
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [staffFilter, setStaffFilter] = useState("");
@@ -2007,7 +2041,7 @@ function LogPanel({ members, requests, updateRequests, currentYear }) {
           );
         })}
       </div>
-      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} />}
+      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editBalanceError(requests, labels, members, u)} />}
     </div>
   );
 }
