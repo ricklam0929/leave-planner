@@ -136,7 +136,6 @@ function getMonthGrid(year, month) {
   while (weeks.length > 0) { const lw = weeks[weeks.length - 1]; if (lw.every(d => d.getMonth() !== month)) weeks.pop(); else break; }
   return weeks;
 }
-function mondayOf(date) { const dow = (date.getDay() + 6) % 7; const m = new Date(date); m.setDate(date.getDate() - dow); return m; }
 function dateRangeArr(startStr, endStr) {
   const start = parseDateStr(startStr), end = parseDateStr(endStr);
   const arr = []; let cur = new Date(start);
@@ -235,17 +234,20 @@ function memberCclLedger(requests, member, year, extraDates = []) {
   const dates = memberYearRequests(requests, member.id, "CCL", year).map(r => r.date).concat(extraDates);
   return creditLedger(cclEarnedByMonth(member.cclBalance), dates, year);
 }
-// Week rule: in any Mon-Sun week where the member has 5 or more days entered
-// (this request plus what's already there), at least 2 must be OFF. Only
-// weeks this request adds non-OFF days to are checked, so a week that's
-// already short can still be fixed by adding OFF days.
-function weekRuleError(requests, member, entries) {
-  const weekOf = d => toDateStr(mondayOf(parseDateStr(d)));
-  for (const wk of new Set(entries.filter(e => e.type !== "OFF").map(e => weekOf(e.date)))) {
-    const types = requests.filter(r => r.memberId === member.id && r.status !== "rejected" && weekOf(r.date) === wk).map(r => r.type)
-      .concat(entries.filter(e => weekOf(e.date) === wk).map(e => e.type));
-    const off = types.filter(t => t === "OFF").length;
-    if (types.length >= 5 && off < 2) return `Week of ${fmtDate(wk)}: ${types.length} days entered but only ${off} OFF. Any week with 5 or more days needs at least 2 days set to OFF.`;
+// 7-day rule: any 7 days in a row that the member has entered (this request
+// plus what's already there) must include at least 2 OFF. Only stretches this
+// request adds non-OFF days to are checked, so a stretch that's already short
+// can still be fixed by adding OFF days.
+function sevenDayRuleError(requests, member, entries) {
+  const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
+  entries.forEach(e => types.set(e.date, e.type));
+  const starts = new Set();
+  entries.filter(e => e.type !== "OFF").forEach(e => { for (let k = -6; k <= 0; k++) starts.add(addDaysStr(e.date, k)); });
+  for (const s of [...starts].sort()) {
+    const days = Array.from({ length: 7 }, (_, i) => addDaysStr(s, i));
+    if (!days.every(d => types.has(d))) continue;
+    const off = days.filter(d => types.get(d) === "OFF").length;
+    if (off < 2) return `${fmtDate(days[0])} – ${fmtDate(days[6])}: 7 days in a row entered but only ${off} OFF. Every 7 days needs at least 2 days set to OFF.`;
   }
   return null;
 }
@@ -267,7 +269,7 @@ function editRequestError(requests, labels, members, updated) {
   if (!member) return null;
   const others = requests.filter(r => r.id !== updated.id);
   const entries = [{ date: updated.date, type: updated.type }];
-  return leaveBalanceError(others, labels, member, entries) || weekRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
+  return leaveBalanceError(others, labels, member, entries) || sevenDayRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
 }
 // Error message if `entries` ({date, type}) would use more AL, PH or CCL than
 // `member` has, else null. Balances are per year of the entry; pending
@@ -1410,9 +1412,9 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       new Set(yEntries.map(e => Number(e.date.slice(5, 7)) - 1)).forEach(mi => { if (phBefore[mi].left >= PH_MAX_HELD) nudgeMonths.push(`${MONTH_NAMES[mi]} ${y}`); });
     }
 
-    // 5+ days in a week need 2 OFF (counting what's already entered), and two
+    // Every 7 days in a row need 2 OFF (counting what's already entered), and two
     // keyholders can't be off on the same day.
-    const ruleErr = weekRuleError(requests, selectedMember, entries) || keyholderClashError(requests, members, selectedMember, entries);
+    const ruleErr = sevenDayRuleError(requests, selectedMember, entries) || keyholderClashError(requests, members, selectedMember, entries);
     if (ruleErr) { setError(ruleErr); return; }
 
     // All checks passed — verify identity only now, at the point of commitment
@@ -1578,7 +1580,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. 5+ days in a week = 2 must be OFF.</p>
+              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. Every 7 days in a row = 2 must be OFF.</p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
