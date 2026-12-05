@@ -217,7 +217,7 @@ export default function App() {
   const [requests, setRequests] = useState([]);
   const [labels, setLabels] = useState([]);
   const [lockedRanges, setLockedRanges] = useState([]);
-  const [settings, setSettings] = useState({ maxSlotsPerDay: 2, managerPassword: "manager123" });
+  const [settings, setSettings] = useState({ maxSlotsPerDay: 3, managerPassword: "manager123" });
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [view, setView] = useState("calendar");
@@ -668,7 +668,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
               <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-600 font-normal">{LEAVE_TYPES[k].full}</span></span>
             </div>
           ))}
-          <span className="text-xs text-slate-400 ml-auto">0/2 on calendar = slots used / max per day (set in Settings)</span>
+          <span className="text-xs text-slate-400 ml-auto">{`0/${settings.maxSlotsPerDay}`} on calendar = slots used / max per day (set in Settings)</span>
         </div>
         <div className="sm:hidden flex items-center gap-1 px-1 flex-wrap">
           {LEAVE_KEYS.map(k => (
