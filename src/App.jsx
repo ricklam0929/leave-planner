@@ -83,8 +83,39 @@ const LEAVE_TYPES = {
   BL:  { label: "BL",  full: "Birthday Leave",     bg: "#B08A3D", ink: "#241A06" },
   CCL: { label: "CCL", full: "Child Care Leave",   bg: "#8C5F76", ink: "#fff" },
   RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#A34E3C", ink: "#fff" },
+  GPL: { label: "GPL", full: "Govt-Paid Parental Leave", bg: "#3A7A86", ink: "#fff" },
 };
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
+
+// GPL is a one-off entitlement given to specific members (set in Manager >
+// Team Members): a fixed number of days that may only be taken inside a date
+// window (e.g. 28 days, 1 Jan - 31 May 2027). Unlike CCL it does NOT reset
+// each calendar year, and pending requests count against it too so the cap
+// can never be over-booked.
+function hasGpl(m) { return (Number(m?.gplBalance) || 0) > 0; }
+function leaveKeysFor(m) { return hasGpl(m) ? LEAVE_KEYS : LEAVE_KEYS.filter(k => k !== "GPL"); }
+function gplTaken(requests, memberId) {
+  return requests.filter(r => r.memberId === memberId && r.type === "GPL" && r.status !== "rejected").length;
+}
+// How many GPL days per month the member still needs to book to clear the
+// balance before the window closes, counting only months still open for
+// booking (not locked, not already over).
+function gplPace(m, requests) {
+  const total = Number(m?.gplBalance) || 0;
+  const left = Math.max(total - gplTaken(requests, m.id), 0);
+  if (!total || !m.gplEnd) return { total, left, openMonths: null, perMonth: null };
+  const today = new Date();
+  const startD = m.gplStart ? new Date(m.gplStart + "T00:00:00") : today;
+  const endD = new Date(m.gplEnd + "T00:00:00");
+  let y = startD.getFullYear(), mo = startD.getMonth(), openMonths = 0;
+  while (y < endD.getFullYear() || (y === endD.getFullYear() && mo <= endD.getMonth())) {
+    const monthEnd = new Date(y, mo + 1, 0);
+    if (monthEnd >= today && !isMonthLocked(y, mo)) openMonths++;
+    mo++; if (mo > 11) { mo = 0; y++; }
+  }
+  const perMonth = openMonths > 0 ? Math.ceil(left / openMonths) : null;
+  return { total, left, openMonths, perMonth };
+}
 // Shift codes represent presence (working a shift), not absence — they never
 // count as a keyholder being away, so they're excused from the overlap rule.
 const SHIFT_CODES = ["A", "C"];
@@ -723,6 +754,12 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
                 }`} style={{ fontStyle: "italic" }}>{m.alToRequest} AL</div>
                 <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}40`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
                 {m.cclTotal > 0 && <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}40`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
+                {hasGpl(m) && (() => {
+                  const g = gplPace(m, requests);
+                  const expired = g.left > 0 && g.openMonths === 0;
+                  const behind = g.perMonth !== null && g.perMonth > 6;
+                  return <div title={g.openMonths ? `${g.left} GPL left · about ${g.perMonth}/month needed over ${g.openMonths} open month${g.openMonths !== 1 ? "s" : ""}` : `${g.left} GPL left`} className={`text-xs font-semibold px-2 py-1 rounded-sm border ${expired || behind ? "bg-red-50 text-red-600 border-red-200" : g.left === 0 ? "bg-slate-100 text-slate-500 border-slate-200" : "border-slate-200"}`} style={!expired && !behind && g.left > 0 ? { backgroundColor: `${LEAVE_TYPES.GPL.bg}40`, color: "#173A40", fontStyle: "italic" } : { fontStyle: "italic" }}>{g.left} GPL{g.left > 0 && g.perMonth ? ` · ${g.perMonth}/mo` : ""}{expired ? " · window closed" : ""}</div>;
+                })()}
               </div>
               {/* Progress bar — how much of the Actual balance is already planned ahead */}
               <div className="w-20 shrink-0 hidden sm:block">
@@ -1059,6 +1096,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
             <div className="text-sm text-slate-500 mb-2 bg-slate-50 rounded-sm p-2.5 space-y-1">
               <div className="flex justify-between"><span>AL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.alBalance || 0) - alUsed(selectedMember.id, currentYear), 0)} left ({alUsed(selectedMember.id, currentYear)} used of {selectedMember.alBalance || 0})</span></div>
               <div className="flex justify-between"><span>PH balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.phBalance || 0) - phUsed(selectedMember.id, currentYear), 0)} left ({phUsed(selectedMember.id, currentYear)} used of {selectedMember.phBalance || 0})</span></div>
+              {hasGpl(selectedMember) && <div className="flex justify-between"><span>GPL balance:</span><span className="font-semibold text-slate-700">{Math.max(selectedMember.gplBalance - gplTaken(allRequests, selectedMember.id), 0)} left of {selectedMember.gplBalance}{selectedMember.gplEnd ? ` (by ${fmtDate(selectedMember.gplEnd)})` : ""}</span></div>}
               {(selectedMember.cclBalance || 0) > 0 && <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, currentYear), 0)} left ({cclUsed(selectedMember.id, currentYear)} used of {selectedMember.cclBalance || 0})</span></div>}
             </div>
             <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests this year</div>
@@ -1111,6 +1149,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const phRemaining = (selectedMember?.phBalance || 0) - phUsedCount;
   const cclUsedCount = selectedMember ? requests.filter(r => r.memberId === memberId && r.type === "CCL" && r.date.startsWith(String(thisYear)) && isApproved(r)).length : 0;
   const cclRemaining = (selectedMember?.cclBalance || 0) - cclUsedCount;
+  const gplRemaining = selectedMember ? (Number(selectedMember.gplBalance) || 0) - gplTaken(requests, memberId) : 0;
 
   const range = parseDateStr(end) >= parseDateStr(start) ? dateRangeArr(start, end) : [];
   function getType(d) { return dayTypes[d] || bulkType; }
@@ -1120,6 +1159,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const alDaysInRange = range.filter(d => getType(d) === "AL").length;
   const phDaysInRange = range.filter(d => getType(d) === "PH").length;
   const cclDaysInRange = range.filter(d => getType(d) === "CCL").length;
+  const gplDaysInRange = range.filter(d => getType(d) === "GPL").length;
 
   function buildFinal(entries) {
     return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, pendingReason: e.pendingReason, createdAt: new Date().toISOString() }));
@@ -1144,6 +1184,15 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     if (phReq > phRemaining) { setError(`Insufficient PH balance: ${phRemaining} day${phRemaining !== 1 ? "s" : ""} remaining, ${phReq} requested.`); return; }
     const cclReq = entries.filter(e => e.type === "CCL").length;
     if (cclReq > 0 && cclReq > cclRemaining) { setError(`Insufficient CCL balance: ${cclRemaining} day${cclRemaining !== 1 ? "s" : ""} remaining, ${cclReq} requested.`); return; }
+    // GPL: only members with an entitlement, only inside their window, never over the cap
+    const gplEntries = entries.filter(e => e.type === "GPL");
+    if (gplEntries.length > 0) {
+      if (!hasGpl(selectedMember)) { setError(`${selectedMember?.name || "This member"} has no GPL entitlement.`); return; }
+      const { gplStart, gplEnd } = selectedMember;
+      const outside = gplEntries.filter(e => (gplStart && e.date < gplStart) || (gplEnd && e.date > gplEnd));
+      if (outside.length) { setError(`GPL can only be taken${gplStart ? ` from ${fmtDate(gplStart)}` : ""}${gplEnd ? ` until ${fmtDate(gplEnd)}` : ""}. Not allowed on: ${outside.slice(0, 3).map(e => fmtDate(e.date)).join(", ")}${outside.length > 3 ? ` and ${outside.length - 3} more` : ""}.`); return; }
+      if (gplEntries.length > gplRemaining) { setError(`Insufficient GPL balance: ${gplRemaining} day${gplRemaining !== 1 ? "s" : ""} remaining, ${gplEntries.length} requested.`); return; }
+    }
 
     // Monthly PH cap: max 2 PH days per member per calendar month
     const phByMonth = {};
@@ -1272,6 +1321,14 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   </span>
                 </div>
               )}
+              {hasGpl(selectedMember) && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.bg }}></span>Parental Leave (GPL){selectedMember.gplStart && selectedMember.gplEnd ? ` · ${fmtDate(selectedMember.gplStart)}–${fmtDate(selectedMember.gplEnd)}` : ""}</span>
+                  <span className={`text-xs font-semibold flex items-center gap-1 ${gplDaysInRange > gplRemaining ? "text-red-600" : gplRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
+                    {gplRemaining} left{gplDaysInRange > 0 ? ` · using ${gplDaysInRange}` : ""}{gplDaysInRange > gplRemaining && <><AlertTriangle size={11} />insufficient</>}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -1282,7 +1339,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
             <div className="flex-1"><label className="text-xs font-medium text-slate-500">Default leave type</label>
-              <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
+              <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
             <button onClick={applyBulk} className="border border-slate-200 rounded-sm px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Apply to all</button>
           </div>
           {range.length > 0 && (
@@ -1306,7 +1363,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                         ))}
                       </div>
                       <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
-                        {LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
+                        {leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                       </select>
                     </div>
                   );
@@ -1520,6 +1577,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
   function updateAlBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alBalance: Number(v) || 0 } : m)); }
   function updatePhBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
   function updateCclBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
+  function updateGpl(id, patch) { updateMembers(members.map(m => m.id === id ? { ...m, ...patch } : m)); }
   function updateAlActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, alActual: Number(v) || 0 } : m)); }
   function updatePhActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phActual: Number(v) || 0 } : m)); }
   // Days already sitting in the pipeline (approved or pending -- neither is
@@ -1612,6 +1670,18 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                 <span className="text-slate-500 font-medium">CCL:</span>
                 <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                 <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} left</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-xs mt-2 flex-wrap">
+                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.bg }}></span>
+                <span className="text-slate-500 font-medium" title="Govt-Paid Parental Leave — leave at 0 for anyone not entitled">GPL:</span>
+                <input type="number" min="0" value={m.gplBalance || 0} onChange={e => updateGpl(m.id, { gplBalance: Math.max(0, Number(e.target.value) || 0) })} className={inp} />
+                {hasGpl(m) && <>
+                  <span className="text-slate-500">from</span>
+                  <input type="date" value={m.gplStart || ""} onChange={e => updateGpl(m.id, { gplStart: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
+                  <span className="text-slate-500">to</span>
+                  <input type="date" value={m.gplEnd || ""} onChange={e => updateGpl(m.id, { gplEnd: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
+                  <span className="text-hunter-700 font-medium">{Math.max(m.gplBalance - gplTaken(requests, m.id), 0)} left</span>
+                </>}
               </div>
             </div>
           );
