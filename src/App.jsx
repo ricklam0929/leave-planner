@@ -1152,7 +1152,12 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const gplRemaining = selectedMember ? (Number(selectedMember.gplBalance) || 0) - gplTaken(requests, memberId) : 0;
 
   const range = parseDateStr(end) >= parseDateStr(start) ? dateRangeArr(start, end) : [];
-  function getType(d) { return dayTypes[d] || bulkType; }
+  // On a Public Holiday (a day carrying a "PH..." label) the only allowed types
+  // are PH itself or a working shift (A/C). Anything else picked for that day is
+  // automatically booked as PH, and the per-day dropdown only offers those.
+  const phDays = new Set((labels || []).filter(l => isPHLabel(l.text)).map(l => l.date));
+  function allowedOn(d, t) { return !phDays.has(d) || t === "PH" || SHIFT_CODES.includes(t); }
+  function getType(d) { const t = dayTypes[d] || bulkType; return allowedOn(d, t) ? t : "PH"; }
   function setDayType(d, t) { setDayTypes(p => ({ ...p, [d]: t })); }
   function applyBulk() { const n = {}; range.forEach(d => { n[d] = bulkType; }); setDayTypes(n); }
 
@@ -1363,13 +1368,13 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                         ))}
                       </div>
                       <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
-                        {leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
+                        {leaveKeysFor(selectedMember).filter(k => allowedOn(d, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                       </select>
                     </div>
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked. Green tint = slot full (needs approval). 5+ days in a week = 2 must be OFF.</p>
+              <p className="text-xs text-slate-400 mt-1">Grey = locked. Green tint = slot full (needs approval). 5+ days in a week = 2 must be OFF. Public holidays are always booked as PH (or a working shift).</p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
