@@ -306,24 +306,29 @@ function keyholderClashError(requests, members, member, entries) {
   }
   return null;
 }
-// Short-stretch rule: 3 or 4 days in a row can hold at most 2 OFF; the rest
-// must be another type. Checked on the request itself and on the unbroken
-// stretch it joins, so splitting it into two requests doesn't get round it.
-const SHORT_STRETCH = [3, 4];
-const SHORT_STRETCH_MAX_OFF = 2;
-function shortStretchError(requests, member, entries) {
-  if (!entries.some(e => e.type === "OFF")) return null;
+// OFF cap: at most 2 OFF for every 7 days, or part of 7, in a row. Checked on
+// the request itself, on the run of leave it joins, and on the whole unbroken
+// stretch including working shifts, so splitting a request or padding it with
+// shifts doesn't get round it.
+const OFF_PER_WEEK = 2;
+function maxOffFor(days) { return Math.ceil(days / 7) * OFF_PER_WEEK; }
+function offCapError(requests, member, entries) {
+  const offDates = entries.filter(e => e.type === "OFF").map(e => e.date);
+  if (!offDates.length) return null;
   const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
   entries.forEach(e => types.set(e.date, e.type));
-  const dates = entries.map(e => e.date).sort();
-  let from = dates[0], to = dates[dates.length - 1];
-  const stretches = [dateRangeArr(from, to)];
-  while (types.has(addDaysStr(from, -1))) from = addDaysStr(from, -1);
-  while (types.has(addDaysStr(to, 1))) to = addDaysStr(to, 1);
-  stretches.push(dateRangeArr(from, to));
+  const stretchAround = (date, has) => {
+    let from = date, to = date;
+    while (has(addDaysStr(from, -1))) from = addDaysStr(from, -1);
+    while (has(addDaysStr(to, 1))) to = addDaysStr(to, 1);
+    return dateRangeArr(from, to);
+  };
+  const stretches = [entries.map(e => e.date).sort()];
+  offDates.forEach(d => stretches.push(stretchAround(d, x => types.has(x) && !SHIFT_CODES.includes(types.get(x))), stretchAround(d, x => types.has(x))));
   for (const days of stretches) {
     const off = days.filter(d => types.get(d) === "OFF").length;
-    if (SHORT_STRETCH.includes(days.length) && off > SHORT_STRETCH_MAX_OFF) return `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}: ${days.length} days in a row with ${off} OFF. For 3 or 4 days, only ${SHORT_STRETCH_MAX_OFF} can be OFF. Please change the rest to another leave type.`;
+    const max = maxOffFor(days.length);
+    if (off > max) return `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}: ${off} OFF in ${days.length} days in a row, but the most is ${max} (${OFF_PER_WEEK} for every 7 days). Please change ${off - max} OFF to another leave type.`;
   }
   return null;
 }
@@ -364,7 +369,7 @@ function editRequestError({ requests, labels, members, settings }, updated) {
   const becomesLeave = SHIFT_CODES.includes(original.type) && !SHIFT_CODES.includes(updated.type);
   return phDayError(labels, entries)
     || (becomesLeave ? dayFullError(others, settings, entries) || dayGapError(others, member, entries) : null)
-    || leaveBalanceError(others, labels, member, entries) || shortStretchError(others, member, entries)
+    || leaveBalanceError(others, labels, member, entries) || offCapError(others, member, entries)
     || sevenDayRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
 }
 // Status after an edit: staff switching a day to RO need the manager's OK;
@@ -730,7 +735,7 @@ export default function App() {
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} me={meMember} refresh={refresh} showToast={showToast} />}
       {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} refresh={refresh} onShowRules={() => setShowRules(true)} onSubmit={addBooking} defaultDate={requestDefaultDate} />}
-      {showRules && <RuleBook settings={settings} rules={{ LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, SHORT_STRETCH_MAX_OFF }} onClose={() => setShowRules(false)} />}
+      {showRules && <RuleBook settings={settings} rules={{ LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, OFF_PER_WEEK }} onClose={() => setShowRules(false)} />}
       {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
       {/* Mobile-only FAB; desktop uses the toolbar button. Fades out while
@@ -1587,7 +1592,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     const ruleErr = phDayError(labels, entries)
       || dayFullError(requests, settings, entries)
       || dayGapError(requests, selectedMember, entries)
-      || shortStretchError(requests, selectedMember, entries)
+      || offCapError(requests, selectedMember, entries)
       || leaveBalanceError(requests, labels, selectedMember, entries)
       || sevenDayRuleError(requests, selectedMember, entries)
       || keyholderClashError(requests, members, selectedMember, entries);
@@ -1774,7 +1779,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. 3–4 days in a row = at most {SHORT_STRETCH_MAX_OFF} OFF. 7 days in a row = at least 2 OFF. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
+              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Any full 7 days needs at least 2 OFF. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>

@@ -16,8 +16,8 @@ function sections(settings, r) {
       ["Keyholders", "Two keyholders can't be off on the same day."],
     ] },
     { title: "OFF days", items: [
-      ["3 or 4 days in a row", `Only ${r.SHORT_STRETCH_MAX_OFF} can be OFF. The rest must be another type, such as AL or PH.`],
-      ["7 days in a row", "At least 2 must be OFF."],
+      [`At most ${r.OFF_PER_WEEK} a week`, `For days in a row, you can have ${r.OFF_PER_WEEK} OFF for every 7 days or part of 7: up to 7 days, ${r.OFF_PER_WEEK} OFF; 8 to 14 days, ${r.OFF_PER_WEEK * 2} OFF. The rest must be another type, such as AL or PH.`],
+      ["At least 2 a week", "Any full 7 days in a row must include at least 2 OFF."],
       ["No single-day gaps", "If you're off either side of one empty day, request that day too or mark it as a working shift (A or C)."],
     ] },
     { title: "Leave types", items: [
