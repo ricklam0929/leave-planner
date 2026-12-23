@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import * as XLSX from "xlsx";
 import {
   Calendar as CalendarDays, CaretLeft as ChevronLeft, CaretRight as ChevronRight, CaretDown as ChevronDown,
-  Plus, X, Users, FileXls as FileSpreadsheet, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
+  Plus, X, Users, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
   PencilSimple as Pencil, Trash as Trash2, Key, DownloadSimple as Download, Warning as AlertTriangle,
   ShieldWarning as ShieldAlert, LockOpen as Unlock, Clock, CheckCircle as CheckCircle2, SignOut as LogOut,
   ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass, CaretUp as ChevronUp, BookOpen,
@@ -76,16 +76,27 @@ function CloudWarningIcon({ size = 24, className = "" }) {
 // "day off" is the most neutral type; every other type sits off the brand
 // hue so it never reads as UI chrome. All pairs verified >=4.5:1 contrast.
 const LEAVE_TYPES = {
-  A:   { label: "A",   full: "Shift A",           bg: "#2E4A45", ink: "#fff" },
-  C:   { label: "C",   full: "Shift C",           bg: "#6B4E36", ink: "#fff" },
-  OFF: { label: "OFF", full: "Day Off",            bg: "#98B5A1", ink: "#1F2E22" },
-  AL:  { label: "AL",  full: "Annual Leave",       bg: "#31628C", ink: "#fff" },
-  PH:  { label: "PH",  full: "Public Holiday",     bg: "#4C4F82", ink: "#fff" },
-  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#B08A3D", ink: "#241A06" },
-  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#8C5F76", ink: "#fff" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#A34E3C", ink: "#fff" },
-  GPL: { label: "GPL", full: "Govt-Paid Parental Leave", bg: "#3A7A86", ink: "#fff" },
+  A:   { label: "A",   full: "Shift A",           bg: "#FFFFFF", ink: "#2E4A45", line: "#7C9691" },
+  C:   { label: "C",   full: "Shift C",           bg: "#FFFFFF", ink: "#6B4E36", line: "#B39A84" },
+  OFF: { label: "OFF", full: "Day Off",            bg: "#C5DACB", ink: "#1B2E20", line: "#C5DACB" },
+  AL:  { label: "AL",  full: "Annual Leave",       bg: "#1F5F99", ink: "#fff",    line: "#1F5F99" },
+  PH:  { label: "PH",  full: "Public Holiday",     bg: "#A94E0B", ink: "#fff",    line: "#A94E0B" },
+  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#F0D48C", ink: "#3D2C00", line: "#F0D48C" },
+  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#97396F", ink: "#fff",    line: "#97396F" },
+  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#4B5563", ink: "#fff",    line: "#4B5563" },
+  GPL: { label: "GPL", full: "Govt-Paid Parental Leave", bg: "#0F766E", ink: "#fff", line: "#0F766E" },
 };
+// One look for a leave type everywhere: solid for time off, outlined for a
+// working shift (someone who is in), dashed while waiting for approval.
+function typeStyle(type, pending = false) {
+  const t = LEAVE_TYPES[type] || { bg: "#E2E8F0", ink: "#1E293B", line: "#94A3B8" };
+  return pending
+    ? { backgroundColor: "#fff", color: "#1E293B", border: `1px dashed ${t.line}` }
+    : { backgroundColor: t.bg, color: t.ink, border: `1px solid ${t.line}` };
+}
+function TypeChip({ type, children, className = "" }) {
+  return <span title={LEAVE_TYPES[type]?.full} className={`inline-flex items-center text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${className}`} style={typeStyle(type)}>{type}{children}</span>;
+}
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 
 // GPL is a one-off entitlement given to specific members (set in Manager >
@@ -273,6 +284,38 @@ function memberPhLedger(requests, labels, memberId, year, extraDates = []) {
   const dates = memberYearRequests(requests, memberId, "PH", year).map(r => r.date).concat(extraDates);
   return creditLedger(phEarnedByMonth(labels, year), dates, year, PH_MAX_HELD);
 }
+// One member's balances for the year being planned, as shown to them and in
+// Team Members. `behind` compares AL booked so far with an even pace (to the
+// June target, then to the year's entitlement), so only people who are really
+// behind are flagged rather than everyone who hasn't finished yet.
+function memberBalances(m, requests, labels, year) {
+  const open = firstUnlockedMonth();
+  const idx = open.year === year ? open.month : 0;
+  const u = alUtilization(requests, m, year);
+  const ph = memberPhLedger(requests, labels, m.id, year)[idx];
+  const firstHalf = idx < 6;
+  const booked = firstHalf ? u.h1 : u.applied;
+  const goal = firstHalf ? u.h1Target : u.entitlement;
+  const expected = Math.floor(firstHalf ? (goal * idx) / 6 : (goal * idx) / 12);
+  return {
+    month: MONTH_NAMES[idx], alLeft: alLeftOf(requests, m, year), alTotal: u.entitlement, applied: u.applied,
+    ph: ph.shortfall > 0 ? -ph.shortfall : ph.left, phAtCap: ph.left >= PH_MAX_HELD,
+    hasCcl: (Number(m.cclBalance) || 0) > 0, ccl: Math.max(memberCclLedger(requests, m, year)[idx].left, 0),
+    gpl: hasGpl(m) ? gplPace(m, requests) : null,
+    booked, goal, by: firstHalf ? "30 Jun" : "31 Dec", behind: booked < expected,
+  };
+}
+// Short notes on what needs attention, worst first.
+function balanceFlags(b) {
+  const flags = [];
+  if (b.alLeft < 0) flags.push({ bad: true, text: `${-b.alLeft} AL over` });
+  if (b.ph < 0) flags.push({ bad: true, text: `${-b.ph} PH over` });
+  if (b.gpl && b.gpl.left > 0 && b.gpl.openMonths === 0) flags.push({ bad: true, text: `${b.gpl.left} GPL unused, dates closed` });
+  else if (b.gpl && b.gpl.perMonth > 6) flags.push({ text: `GPL: book ${b.gpl.perMonth} a month to finish` });
+  if (b.behind) flags.push({ text: `AL behind: ${b.booked} of ${b.goal} by ${b.by}` });
+  if (b.phAtCap) flags.push({ text: `Holding ${PH_MAX_HELD} PH, use some` });
+  return flags;
+}
 function memberCclLedger(requests, member, year, extraDates = []) {
   const dates = memberYearRequests(requests, member.id, "CCL", year).map(r => r.date).concat(extraDates);
   return creditLedger(cclEarnedByMonth(member.cclBalance), dates, year);
@@ -434,24 +477,12 @@ function leaveBalanceError(requests, labels, member, entries) {
   return null;
 }
 
-// Shared sub-head style for calendar-view cards ("Your requests", "Leave
-// types", "Leave Balance Summary") so every section reads as the same
-// labeled-card family instead of each rolling its own header treatment.
-function SectionLabel({ icon: Icon, children }) {
-  return (
-    <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 tracking-wide uppercase">
-      {Icon && <Icon size={12} />}
-      {children}
-    </span>
-  );
-}
-
 function ConfirmButton({ onConfirm, label, className = "", confirmLabel = "Yes, confirm", disabled = false, danger = true }) {
   const [c, setC] = useState(false);
   if (c) return (
     <span className="inline-flex items-center gap-1" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
-      <button onClick={() => { onConfirm(); setC(false); }} className={`text-xs px-2 py-1 rounded-sm text-white transition ${danger ? "bg-red-500 hover:bg-red-600" : "bg-hunter-700 hover:bg-hunter-800"}`}>{confirmLabel}</button>
-      <button onClick={() => setC(false)} className="text-xs px-2 py-1 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
+      <button onClick={() => { onConfirm(); setC(false); }} className={`btn btn-sm ${danger ? "btn-alert" : "btn-primary"}`}>{confirmLabel}</button>
+      <button onClick={() => setC(false)} className="btn btn-secondary btn-sm">Cancel</button>
     </span>
   );
   return <button onClick={() => setC(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
@@ -465,10 +496,10 @@ function RejectButton({ onReject, label = "Reject", className = "", disabled = f
     <span className="inline-flex items-center gap-1.5 flex-wrap" style={{ animation: "viewIn 100ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
       <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason (optional)" maxLength={120} autoFocus className="text-xs border border-slate-200 rounded-sm px-2 py-1.5 w-56 focus:outline-none focus:ring-2 focus:ring-hunter-200" />
       {["Coverage needed", "Blackout period", "Overlaps keyholder"].map(qp => (
-        <button key={qp} onClick={() => setReason(qp)} className="text-[11px] px-2 py-1 rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50">{qp}</button>
+        <button key={qp} onClick={() => setReason(qp)} className="text-[11px] px-2 py-1 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">{qp}</button>
       ))}
-      <button onClick={() => { onReject(reason.trim()); setOpen(false); setReason(""); }} className="text-xs px-3 py-1.5 rounded-sm bg-red-500 hover:bg-red-600 text-white transition">Reject</button>
-      <button onClick={() => { setOpen(false); setReason(""); }} className="text-xs px-2 py-1.5 rounded-sm border border-slate-200 text-slate-500">Cancel</button>
+      <button onClick={() => { onReject(reason.trim()); setOpen(false); setReason(""); }} className="btn btn-alert btn-sm">Reject</button>
+      <button onClick={() => { setOpen(false); setReason(""); }} className="btn btn-secondary btn-sm">Cancel</button>
     </span>
   );
   return <button onClick={() => setOpen(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
@@ -525,22 +556,6 @@ export default function App() {
     toastExitTimer.current = setTimeout(() => setToastExiting(true), duration - 200);
     toastTimer.current = setTimeout(() => setToast(null), duration);
   }
-
-  // Mobile FAB hides while actively scrolling so it can never sit over
-  // content mid-scroll (a fixed-position FAB will otherwise transiently
-  // cover whatever is scrolled beneath it, however much bottom margin a
-  // section has) and reappears once scrolling settles.
-  const [fabVisible, setFabVisible] = useState(true);
-  const fabScrollTimer = useRef(null);
-  useEffect(() => {
-    function onScroll() {
-      setFabVisible(false);
-      clearTimeout(fabScrollTimer.current);
-      fabScrollTimer.current = setTimeout(() => setFabVisible(true), 400);
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => { window.removeEventListener("scroll", onScroll); clearTimeout(fabScrollTimer.current); };
-  }, []);
 
   // Always the newest data on this device. Every change is applied to this
   // rather than to whatever a screen rendered earlier, so two quick actions
@@ -646,8 +661,7 @@ export default function App() {
 
   const pendingApprovals = requests.filter(r => r.status === "pending").length;
   const totalAlerts = pendingApprovals;
-  const anyModalOpen = selectedDay || showRequestModal || showWhoAmI || showRules;
-
+  
   const onDayClick = useCallback(d => setSelectedDay(d), []);
   const meMember = me ? members.find(m => m.id === me) : null;
   // Clear a stale device identity (member was removed)
@@ -681,13 +695,13 @@ export default function App() {
   // layout jump that comes with it) once data arrives.
   if (!loaded) return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-      <div className="max-w-6xl mx-auto">
-        <header className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
+      <div className="max-w-7xl mx-auto">
+        <header className="bg-hunter-900 rounded-sm px-3 py-2.5 sm:p-5 mb-3 sm:mb-4 shadow-sm">
           <div className="flex items-center gap-3 text-white">
-            <BeachCalendarLogo size={44} className="text-white shrink-0" />
+            <BeachCalendarLogo size={40} className="text-white shrink-0" />
             <div>
-              <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
-              <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
+              <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}>Team Leave Planner</h1>
+              <p className="hidden sm:block text-xs text-hunter-300 mt-1">Plan, request and manage team time off</p>
             </div>
           </div>
         </header>
@@ -695,8 +709,8 @@ export default function App() {
           <div role="alert" className="bg-white rounded-sm border border-slate-200 shadow-sm p-8 text-center">
             <CloudWarningIcon size={24} className="mx-auto mb-2 text-red-500" />
             <div className="font-semibold text-slate-800">Couldn't load the leave calendar</div>
-            <p className="text-sm text-slate-500 mt-1 mb-4">Nothing is lost. Check your connection and try again.</p>
-            <button onClick={() => { setLoadError(false); firstLoad(); }} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-4 py-2 min-h-[44px] text-sm font-semibold">Try again</button>
+            <p className="text-sm text-slate-600 mt-1 mb-4">Nothing is lost. Check your connection and try again.</p>
+            <button onClick={() => { setLoadError(false); firstLoad(); }} className="btn btn-primary">Try again</button>
           </div>
         ) : <CalendarSkeleton />}
       </div>
@@ -706,23 +720,23 @@ export default function App() {
   return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:text-hunter-900 focus:rounded-sm focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">Skip to content</a>
-      <div className="max-w-6xl mx-auto">
-        <header className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
-          <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="max-w-7xl mx-auto">
+        <header className="bg-hunter-900 rounded-sm px-3 py-2.5 sm:p-5 mb-3 sm:mb-4 shadow-sm">
+          <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2">
             <div className="flex items-center gap-3 text-white">
-              <BeachCalendarLogo size={44} className="text-white shrink-0" />
+              <BeachCalendarLogo size={40} className="text-white shrink-0" />
               <div>
-                <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Team Leave Planner</h1>
-                <p className="text-[11px] text-hunter-300 mt-0.5 tracking-wide">Plan, request and manage team time off</p>
+                <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}>Team Leave Planner</h1>
+                <p className="hidden sm:block text-xs text-hunter-300 mt-1">Plan, request and manage team time off</p>
               </div>
             </div>
-            <nav aria-label="Main" className="flex gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><CalendarDuotoneIcon size={15} /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
-                <TelegramLogoIcon size={15} /> Manager
-                {totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
+            <nav aria-label="Main" className="grid grid-cols-3 w-full sm:w-auto sm:flex gap-1 sm:gap-2">
+              <button onClick={() => setView("calendar")} className={`flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-[13px] font-medium tracking-wide uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "Jost, sans-serif" }}><CalendarDuotoneIcon size={15} className="hidden sm:block shrink-0" /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-[13px] font-medium tracking-wide uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "Jost, sans-serif" }}>
+                <TelegramLogoIcon size={15} className="hidden sm:block shrink-0" /> Manager
+                {totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1 -right-1 bg-red-600 text-white text-[11px] font-semibold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
               </button>
-              <button onClick={() => setShowRules(true)} aria-haspopup="dialog" className="flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,transform] active:scale-95 text-hunter-300 hover:text-white hover:bg-white/10" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><BookOpen size={15} /> Rules</button>
+              <button onClick={() => setShowRules(true)} aria-haspopup="dialog" className="flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-[13px] font-medium tracking-wide uppercase transition-[background-color,color,transform] active:scale-95 text-hunter-300 hover:text-white hover:bg-white/10" style={{ fontFamily: "Jost, sans-serif" }}><BookOpen size={15} className="hidden sm:block shrink-0" /> Rules</button>
             </nav>
           </div>
         </header>
@@ -738,15 +752,7 @@ export default function App() {
       {showRules && <RuleBook settings={settings} rules={{ LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, OFF_PER_WEEK }} onClose={() => setShowRules(false)} />}
       {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
-      {/* Mobile-only FAB; desktop uses the toolbar button. Fades out while
-          scrolling so it never blocks content mid-scroll (see fabVisible). */}
-      {view === "calendar" && !anyModalOpen && (
-        <button onClick={() => startRequest()} aria-label="Request Leave" className={`sm:hidden fixed bottom-5 right-5 bg-hunter-700 hover:bg-hunter-800 active:scale-95 text-white rounded-full shadow-lg p-3.5 font-semibold text-sm transition-[opacity,transform,background-color] flex items-center ${fabVisible ? "opacity-100" : "opacity-0 pointer-events-none translate-y-2"}`}>
-          <Plus size={18} />
-        </button>
-      )}
-
-      {toast && <div className={`reduced-motion-fade fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${toastExiting ? "opacity-0 translate-y-1" : "opacity-100 translate-y-0 motion-safe:animate-[fadeIn_200ms_ease-out]"}`}>
+      {toast && <div className={`reduced-motion-fade fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${toastExiting ? "opacity-0 translate-y-1" : "opacity-100 translate-y-0 motion-safe:animate-[fadeIn_200ms_ease-out]"}`}>
         <span>{toast.msg}</span>
         {toast.onUndo && <button onClick={() => { toast.onUndo(); setToast(null); }} className="font-semibold text-hunter-300 hover:text-white underline underline-offset-2 flex items-center gap-1"><ArrowCounterClockwise size={13} />Undo</button>}
       </div>}
@@ -796,76 +802,66 @@ function CalendarSkeleton() {
 // No autoplay: motion here is a direct response to a click (prev/next/dot),
 // never an ambient timer — that's the fix for the carousel losing a reader's
 // place mid-scan, and it matches the app's "quiet until needed" motion rule.
-const REQUESTS_PAGE_SIZE = 3;
+const REQUESTS_SHOWN = 4;
 
-function YourRequestsCard({ meMember, requests, onSwitchUser }) {
+// The signed-in person's own balance and upcoming leave. Everyone else's
+// balances are in Manager > Team only.
+function YourCard({ meMember, requests, labels, planYear, onSwitchUser }) {
+  const [showAll, setShowAll] = useState(false);
   const today = todayStr();
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
   const mine = requests
     .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 15);
-
-  const pages = [];
-  for (let i = 0; i < mine.length; i += REQUESTS_PAGE_SIZE) pages.push(mine.slice(i, i + REQUESTS_PAGE_SIZE));
-
-  const [page, setPage] = useState(0);
-  const pageCount = pages.length;
-  const touchStartX = useRef(null);
-
-  useEffect(() => { setPage(0); }, [pageCount]);
-
-  function goTo(i) { setPage(((i % pageCount) + pageCount) % pageCount); }
-  function handleTouchStart(e) { touchStartX.current = e.touches[0].clientX; }
-  function handleTouchEnd(e) {
-    if (touchStartX.current === null || pageCount <= 1) return;
-    const dx = e.changedTouches[0].clientX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(dx) < 40) return;
-    goTo(dx < 0 ? page + 1 : page - 1);
-  }
-
-  const shown = pages[page] || [];
-
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const shown = showAll ? mine : mine.slice(0, REQUESTS_SHOWN);
+  const b = memberBalances(meMember, requests, labels, planYear);
+  const flags = balanceFlags(b);
+  const stats = [
+    { type: "AL", n: b.alLeft, note: `left of ${b.alTotal}` },
+    { type: "PH", n: Math.max(b.ph, 0), note: `for ${b.month.slice(0, 3)}` },
+    b.hasCcl && { type: "CCL", n: b.ccl, note: `for ${b.month.slice(0, 3)}` },
+    b.gpl && { type: "GPL", n: b.gpl.left, note: `left of ${b.gpl.total}` },
+  ].filter(Boolean);
   return (
-    <div className="mb-3 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-        <SectionLabel icon={ClipboardList}>Your requests — {meMember.name}</SectionLabel>
-        <div className="flex items-center gap-2">
-          {pageCount > 1 && (
-            <div className="flex items-center gap-0.5">
-              <button onClick={() => goTo(page - 1)} aria-label="Previous requests" className="text-slate-400 hover:text-slate-600 p-0.5"><ChevronLeft size={14} /></button>
-              <button onClick={() => goTo(page + 1)} aria-label="Next requests" className="text-slate-400 hover:text-slate-600 p-0.5"><ChevronRight size={14} /></button>
-            </div>
+    <section aria-label={`${meMember.name}'s leave`} className="bg-white rounded-sm border border-slate-200 shadow-sm">
+      <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-800 truncate">{meMember.name}<span className="font-normal text-slate-500"> · {planYear}</span></h2>
+        <button onClick={onSwitchUser} className="btn-link shrink-0"><UserSwitch size={14} />Not you?</button>
+      </div>
+      <div className="lg:grid lg:grid-cols-[auto_1fr] lg:divide-x divide-slate-100">
+        <div className="px-4 py-3">
+          <div className="flex gap-x-6 gap-y-2 flex-wrap">
+            {stats.map(x => (
+              <div key={x.type} className="flex items-center gap-2" title={LEAVE_TYPES[x.type].full}>
+                <TypeChip type={x.type} />
+                <span className="leading-tight"><span className="text-xl font-semibold text-slate-900 tabular-nums">{x.n}</span> <span className="text-xs text-slate-600">{x.note}</span></span>
+              </div>
+            ))}
+          </div>
+          {flags.length > 0 && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">{flags.map(f => <Flag key={f.text} {...f} />)}</div>}
+        </div>
+        <div className="px-4 py-3 border-t lg:border-t-0 border-slate-100">
+          {mine.length === 0 ? <p className="text-sm text-slate-600">No upcoming leave.</p> : (
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+              {shown.map(r => (
+                <li key={r.id} className="flex items-center gap-2 text-sm min-w-0">
+                  <span className="text-slate-700 w-[84px] shrink-0 tabular-nums">{DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7]} {fmtDate(r.date)}</span>
+                  <TypeChip type={r.type} />
+                  {r.status === "pending" && <span className="text-xs text-slate-600 flex items-center gap-1"><Clock size={13} />Waiting for approval</span>}
+                  {r.status === "rejected" && <span className="text-xs text-red-700 truncate">Rejected{r.rejectReason ? `: ${r.rejectReason}` : ""}</span>}
+                  {isApproved(r) && <span className="text-xs text-hunter-600 flex items-center gap-1"><CheckCircle2 size={13} />Approved</span>}
+                </li>
+              ))}
+            </ul>
           )}
-          <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline flex items-center gap-1"><UserSwitch size={12} />Not you?</button>
+          {mine.length > REQUESTS_SHOWN && <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className="btn-link mt-1">{showAll ? "Show fewer" : `Show all ${mine.length}`}</button>}
         </div>
       </div>
-      {mine.length === 0 ? (
-        <div className="text-sm text-slate-400 px-4 py-3">No upcoming leave. Tap Request Leave to book time off.</div>
-      ) : (
-        <div key={page} className="divide-y divide-slate-50 touch-pan-y" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
-          {shown.map((r, i) => (
-            <div key={r.id} className="flex items-center gap-2 px-4 py-2 text-sm motion-safe:opacity-0" style={{ animation: `printLine 260ms ease-out ${i * 60}ms forwards` }}>
-              <span className="text-slate-600 w-14 shrink-0">{fmtDate(r.date)}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
-              {r.status === "pending" && <span className="text-xs text-hunter-600 flex items-center gap-1"><Clock size={12} />Pending approval</span>}
-              {r.status === "rejected" && <span className="text-xs text-red-500 truncate">Rejected{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</span>}
-              {isApproved(r) && <span className="text-xs text-hunter-700 flex items-center gap-1"><CheckCircle2 size={12} />Approved</span>}
-            </div>
-          ))}
-        </div>
-      )}
-      {pageCount > 1 && (
-        <div className="flex items-center justify-center gap-1.5 pb-2 pt-0.5">
-          {pages.map((_, i) => (
-            <button key={i} onClick={() => goTo(i)} aria-label={`Show requests ${i + 1} of ${pageCount}`}
-              className={`w-1.5 h-1.5 rounded-full transition-colors ${i === page ? "bg-hunter-600" : "bg-slate-200 hover:bg-slate-300"}`} />
-          ))}
-        </div>
-      )}
-    </div>
+    </section>
   );
+}
+function Flag({ bad, text }) {
+  return <span className={`text-xs font-medium flex items-center gap-1 ${bad ? "text-red-700" : "text-amber-800"}`}><AlertTriangle size={13} className="shrink-0" />{text}</span>;
 }
 
 // ===================== Calendar =====================
@@ -904,208 +900,52 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     return map;
   }, [labels]);
 
-  // Leave balance summary, for the year being planned
-  const currentYear = planYear;
-  const newRules = usesNewRules(currentYear);
-  const planMonth = firstUnlockedMonth();
-  const planMonthIdx = planMonth.year === currentYear ? planMonth.month : 0;
-  const h2Members = useMemo(() => {
-    return members.map(m => {
-    const alPlanned = plannedAheadCount(requests, m.id, "AL", currentYear);
-    const alToRequest = alLeftOf(requests, m, currentYear);
-    const alActual = alToRequest + alPlanned;
-    const phPlanned = plannedAheadCount(requests, m.id, "PH", currentYear);
-    // From 2027, PH comes from the earned-credit ledger: what's still
-    // available in the first open month after anything planned there.
-    let phToRequest, phAtCap = false;
-    if (newRules) {
-      const row = memberPhLedger(requests, labels, m.id, currentYear)[planMonthIdx];
-      phToRequest = row.shortfall > 0 ? -row.shortfall : row.left;
-      phAtCap = row.left >= PH_MAX_HELD;
-    } else {
-      phToRequest = (Number(m.phActual ?? m.phBalance) || 0) - phPlanned;
-    }
-    const util = alUtilization(requests, m, currentYear);
-    const warn = alToRequest > 3;
-    const alOver = alToRequest < 0;
-    const phOver = phToRequest < 0;
-    const cclTotal = m.cclBalance || 0;
-    const cclUsedN = requests.filter(r => r.memberId === m.id && r.type === "CCL" && r.date.startsWith(String(currentYear)) && isApproved(r)).length;
-    const cclLeft = newRules ? Math.max(memberCclLedger(requests, m, currentYear)[planMonthIdx].left, 0) : Math.max(cclTotal - cclUsedN, 0);
-    return { ...m, alActual, alPlanned, phPlanned, alToRequest, phToRequest, phAtCap, util, warn, alOver, phOver, cclTotal, cclUsedN, cclLeft };
-    }).sort((a, b) => b.alToRequest - a.alToRequest);
-  }, [members, requests, labels, currentYear, newRules, planMonthIdx]);
+  const prevMonth = () => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } };
+  const nextMonth = () => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } };
+  const shownMonth = months[mobileIdx];
+  const cellProps = { requestsByDate, members, settings, labelsByDate, lockedSet, onDayClick };
 
-  const warnCount = h2Members.filter(m => m.warn).length;
-  const overCount = h2Members.filter(m => m.alOver).length;
-  const behindCount = newRules ? h2Members.filter(m => m.util.h1Behind).length : 0;
-
+  // On a phone the calendar comes first and the person's own card after it;
+  // from lg up the card sits on top, where it no longer pushes the grid away.
   return (
-    <div>
-      {/* Your requests — sits above the calendar so the claimed identity is the
-          first thing seen; rotates through the list 3 lines at a time. */}
-      {meMember && <div key={meMember.id} style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><YourRequestsCard meMember={meMember} requests={requests} onSwitchUser={onSwitchUser} /></div>}
+    <div className="flex flex-col gap-3 sm:gap-4">
+      {meMember && <div key={meMember.id} className="order-2 lg:order-none"><YourCard meMember={meMember} requests={requests} labels={labels} planYear={planYear} onSwitchUser={onSwitchUser} /></div>}
 
-      {/* Nav + legend bar */}
-      <div className="flex items-center justify-between mb-3 flex-wrap gap-2 bg-white border border-slate-200 rounded-sm px-3 py-2 shadow-sm">
+      <div className="hidden lg:flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <button onClick={() => { shiftMonths(-NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-4 py-2 min-h-[44px] rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition active:scale-95 uppercase"><ChevronLeft size={15} /> Prev</button>
-          <button onClick={() => { const n = new Date(); setMobileIdx(0); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="px-4 py-2 min-h-[44px] rounded-sm bg-hunter-50 border border-hunter-200 hover:bg-hunter-100 text-xs font-medium text-hunter-700 transition active:scale-95 uppercase">Today</button>
-          <button onClick={() => { shiftMonths(NUM_MONTHS); setMobileIdx(0); }} className="flex items-center gap-1 px-4 py-2 min-h-[44px] rounded-sm bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition active:scale-95 uppercase">Next <ChevronRight size={15} /></button>
-          <button onClick={() => onRequestLeave()} className="hidden sm:flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white text-xs font-semibold tracking-normal uppercase transition active:scale-95" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><Plus size={15} /> Request Leave</button>
+          <button onClick={() => shiftMonths(-NUM_MONTHS)} className="btn btn-secondary"><ChevronLeft size={15} /> Previous</button>
+          <button onClick={() => { const n = new Date(); shiftMonths((n.getFullYear() * 12 + n.getMonth()) - (months[0].year * 12 + months[0].month)); }} className="btn btn-secondary">Today</button>
+          <button onClick={() => shiftMonths(NUM_MONTHS)} className="btn btn-secondary">Next <ChevronRight size={15} /></button>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap pr-2">
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block border border-slate-300"></span> locked / full</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm inline-block bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span> public holiday</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm inline-block bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span> event</span>
-          <span className="flex items-center gap-1"><Clock size={12} className="text-hunter-400" /> pending approval</span>
-        </div>
+        <button onClick={() => onRequestLeave()} className="btn btn-primary"><Plus size={16} /> Request leave</button>
       </div>
 
-      {/* Mobile: single month with swipe. Desktop: 2-column grid */}
-      <div
-        className="touch-pan-y"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
-        {/* Mobile single-column view. FAB clearance lives on the last section
-            of the page (AL Summary Dashboard's mb-20) instead of here, since
-            the legend + balance summary always render below this block —
-            a margin here just left a dead gap before them. */}
-        <div className="block lg:hidden">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <button aria-label="Previous month" onClick={() => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronLeft size={16} /></button>
-            <span className="text-sm font-semibold text-slate-700 tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>{MONTH_NAMES[months[mobileIdx]?.month]} {months[mobileIdx]?.year}</span>
-            <button aria-label="Next month" onClick={() => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } }} className="p-2 rounded-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"><ChevronRight size={16} /></button>
-          </div>
-          {swipeHintVisible && <p className="text-center text-xs text-slate-400 mb-2 transition-opacity">Swipe left or right to change month</p>}
-          <div key={`${months[mobileIdx]?.year}-${months[mobileIdx]?.month}`} className="motion-safe:animate-[fadeIn_200ms_ease-out]">
-            {months[mobileIdx] && <MonthGrid year={months[mobileIdx].year} month={months[mobileIdx].month} requestsByDate={requestsByDate} members={members} settings={settings} labelsByDate={labelsByDate} lockedSet={lockedSet} onDayClick={onDayClick} />}
-          </div>
+      {/* Phone and tablet: one month, swipeable, edge to edge on a phone. The
+          month bar stays in view while scrolling so Request is always at hand. */}
+      <div className="lg:hidden order-1 -mx-3 sm:mx-0 touch-pan-y" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+        <div className="sticky top-0 z-20 bg-hunter-50 px-3 sm:px-0 pb-2 pt-1 flex items-center gap-1">
+          <button aria-label="Previous month" onClick={prevMonth} className="btn btn-secondary w-11 px-0"><ChevronLeft size={18} /></button>
+          <h2 className="flex-1 text-center text-base font-semibold text-slate-900 uppercase tracking-wide display">{MONTH_NAMES[shownMonth.month]} {shownMonth.year}</h2>
+          <button aria-label="Next month" onClick={nextMonth} className="btn btn-secondary w-11 px-0"><ChevronRight size={18} /></button>
+          <button onClick={() => onRequestLeave()} aria-label="Request leave" className="btn btn-primary ml-1"><Plus size={16} /> Request</button>
         </div>
-
-        {/* Desktop 2-column view. Breakpoint intentionally lg (1024px), not sm —
-            below that, two squeezed columns give narrower day cells than the
-            single-column mobile view (verified dead zone at 640-800px: 43px
-            cells, 40% of name chips wrapping). Single-column holds until
-            there's genuinely enough room per month. */}
-        <div className="hidden lg:grid gap-4 grid-cols-2 items-start">
-          {months.map(m => <MonthGrid key={`${m.year}-${m.month}`} year={m.year} month={m.month} requestsByDate={requestsByDate} members={members} settings={settings} labelsByDate={labelsByDate} lockedSet={lockedSet} onDayClick={onDayClick} />)}
+        {swipeHintVisible && <p className="text-center text-xs text-slate-600 pb-2">Swipe left or right to change month</p>}
+        <div key={`${shownMonth.year}-${shownMonth.month}`} className="motion-safe:animate-[fadeIn_200ms_ease-out]">
+          <MonthGrid year={shownMonth.year} month={shownMonth.month} {...cellProps} />
         </div>
       </div>
-
-      {/* Leave type legend */}
-      <div className="mt-4 flex items-center gap-1.5 sm:gap-0 flex-wrap">
-        <div className="hidden sm:flex sm:flex-wrap sm:gap-2 sm:bg-white sm:rounded-sm sm:border sm:border-slate-200 sm:shadow-sm sm:p-3 sm:w-full sm:items-center">
-          <div className="mb-1 w-full"><SectionLabel>Leave types</SectionLabel></div>
-          {LEAVE_KEYS.map(k => (
-            <div key={k} className="flex items-center gap-1.5 text-xs rounded-full border px-2.5 py-1" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}40` }}>
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[k].bg }}></span>
-              <span className="font-medium" style={{ color: "#091A0F" }}>{k} <span className="text-slate-600 font-normal">{LEAVE_TYPES[k].full}</span></span>
-            </div>
-          ))}
-          <span className="text-xs text-slate-400 ml-auto">0/{settings.maxSlotsPerDay} on calendar = staff on leave / daily limit. Full days are greyed out and closed to new requests.</span>
-        </div>
-        <div className="sm:hidden flex items-center gap-1 px-1 flex-wrap">
-          {LEAVE_KEYS.map(k => (
-            <span key={k} className="text-[10px] px-1.5 py-0.5 rounded-full border font-medium" style={{ borderColor: LEAVE_TYPES[k].bg, backgroundColor: `${LEAVE_TYPES[k].bg}40`, color: "#091A0F" }}>{k} {LEAVE_TYPES[k].full}</span>
-          ))}
-        </div>
+      <div className="hidden lg:grid gap-4 grid-cols-2 items-start">
+        {months.map(m => <MonthGrid key={`${m.year}-${m.month}`} year={m.year} month={m.month} {...cellProps} />)}
       </div>
 
-      {/* AL Summary Dashboard */}
-      <div className="mt-4 mb-20 bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 bg-hunter-700 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CloudWarningIcon size={13} className={warnCount > 0 ? "text-hunter-300" : "text-hunter-400"} />
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-white tracking-wide uppercase">Leave Balance Summary</span>
-            <span className="text-xs text-hunter-300 normal-case">{currentYear}</span>
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap justify-end">
-            {overCount > 0 && (
-              <span className="text-xs font-medium bg-red-500/20 text-white border border-red-400 rounded-full px-2 py-0.5">
-                {overCount} staff over-plotted
-              </span>
-            )}
-            {behindCount > 0 && (
-              <span className="text-xs font-medium bg-gold/20 text-white border border-gold rounded-full px-2 py-0.5" title={`Everyone should have used at least ${Math.round(AL_H1_TARGET * 100)}% of their AL entitlement by 30 June`}>
-                {behindCount} staff below {Math.round(AL_H1_TARGET * 100)}% by June
-              </span>
-            )}
-            {warnCount > 0 && (
-              <span className="text-xs font-medium bg-white/10 text-white border border-hunter-500 rounded-full px-2 py-0.5">
-                {warnCount} staff with &gt;3 days unplanned
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="divide-y divide-slate-50">
-          {h2Members.length === 0 && <div className="text-sm text-slate-400 text-center py-8"><Users size={20} className="mx-auto mb-2 text-slate-300" />No team members yet. Add them in the Manager page.</div>}
-          {h2Members.map(m => (
-            <div key={m.id} className={`flex items-center gap-3 px-4 py-2.5 ${m.warn ? "bg-hunter-50/50" : ""}`}>
-              {/* Warning indicator */}
-              <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: m.alOver ? "#DC2626" : m.warn ? "#306F44" : m.alToRequest === 0 ? "#94A3B8" : "#CBD5E1" }}></div>
-              {/* Name */}
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium text-slate-700 truncate">{m.name}</div>
-                <div className="text-xs text-slate-600">
-                  <span style={{ fontStyle: "italic" }}>{m.alActual}</span> AL to clear · <span style={{ fontStyle: "italic" }}>{m.alPlanned}</span> planned ahead · {m.alOver
-                    ? <span className="text-red-500 font-semibold">{-m.alToRequest} over-plotted</span>
-                    : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> still to request</>}
-                </div>
-                {newRules && (
-                  <div className="text-xs text-slate-600">
-                    Applied <span style={{ fontStyle: "italic" }}>{m.util.applied}</span> of <span style={{ fontStyle: "italic" }}>{m.util.entitlement}</span> AL (<span style={{ fontStyle: "italic" }}>{m.util.pct}%</span>) · {m.util.h1Behind
-                      ? <span className="text-amber-700 font-semibold">Jan–Jun: {m.util.h1} of {m.util.h1Target} needed by 30 Jun</span>
-                      : <span className="text-hunter-700">Jan–Jun target met ({m.util.h1}/{m.util.h1Target})</span>}
-                    {m.phAtCap && <span className="text-amber-700 font-semibold"> · holding {PH_MAX_HELD} PH, use some</span>}
-                  </div>
-                )}
-              </div>
-              {/* Balance pills */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className={`text-xs font-semibold px-2 py-1 rounded-sm ${
-                  m.alOver ? "bg-red-50 text-red-600 border border-red-200" :
-                  m.warn ? "bg-hunter-100 text-hunter-700 border border-hunter-200" :
-                  m.alToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" :
-                  "bg-slate-100 text-slate-600 border border-slate-200"
-                }`} style={{ fontStyle: "italic" }}>{m.alToRequest} AL</div>
-                <div title={newRules ? `PH still available to use in ${MONTH_NAMES[planMonthIdx]} (max ${PH_MAX_HELD} held)` : undefined} className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.phOver ? "bg-red-50 text-red-600 border border-red-200" : m.phAtCap ? "bg-amber-50 text-amber-800 border border-amber-300" : m.phToRequest === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={!m.phOver && !m.phAtCap && m.phToRequest > 0 ? { backgroundColor: `${LEAVE_TYPES.PH.bg}40`, color: "#2F3620", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.phToRequest} PH</div>
-                {m.cclTotal > 0 && <div title={newRules ? `CCL available in ${MONTH_NAMES[planMonthIdx]} (earned through the year from ${m.cclTotal} days)` : undefined} className={`text-xs font-semibold px-2 py-1 rounded-sm ${m.cclLeft === 0 ? "bg-slate-100 text-slate-500 border border-slate-200" : "border border-slate-200"}`} style={m.cclLeft > 0 ? { backgroundColor: `${LEAVE_TYPES.CCL.bg}40`, color: "#4A2E3B", fontStyle: "italic" } : { fontStyle: "italic" }}>{m.cclLeft} CCL</div>}
-                {hasGpl(m) && (() => {
-                  const g = gplPace(m, requests);
-                  const expired = g.left > 0 && g.openMonths === 0;
-                  const behind = g.perMonth !== null && g.perMonth > 6;
-                  return <div title={g.openMonths ? `${g.left} GPL left · about ${g.perMonth}/month needed over ${g.openMonths} open month${g.openMonths !== 1 ? "s" : ""}` : `${g.left} GPL left`} className={`text-xs font-semibold px-2 py-1 rounded-sm border ${expired || behind ? "bg-red-50 text-red-600 border-red-200" : g.left === 0 ? "bg-slate-100 text-slate-500 border-slate-200" : "border-slate-200"}`} style={!expired && !behind && g.left > 0 ? { backgroundColor: `${LEAVE_TYPES.GPL.bg}40`, color: "#173A40", fontStyle: "italic" } : { fontStyle: "italic" }}>{g.left} GPL{g.left > 0 && g.perMonth ? ` · ${g.perMonth}/mo` : ""}{expired ? " · window closed" : ""}</div>;
-                })()}
-              </div>
-              {newRules ? (
-                // Utilization bar — AL applied out of the yearly entitlement, with a tick at the June target
-                <div className="w-20 shrink-0 hidden sm:block" title={`${m.util.applied} of ${m.util.entitlement} AL applied; ${Math.round(AL_H1_TARGET * 100)}% needed by 30 June`}>
-                  <div className="relative h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${m.util.h1Behind ? "bg-gold" : "bg-hunter-500"}`}
-                      style={{ width: `${Math.min(m.util.pct, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
-                    />
-                    <div className="absolute top-0 bottom-0 w-px bg-slate-500" style={{ left: `${AL_H1_TARGET * 100}%` }} />
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5 text-right" style={{ fontStyle: "italic" }}>{m.util.pct}% used</div>
-                </div>
-              ) : (
-                // Progress bar — how much of the Actual balance is already planned ahead
-                <div className="w-20 shrink-0 hidden sm:block">
-                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${m.alOver ? "bg-red-500" : m.alToRequest === 0 ? "bg-hunter-500" : m.warn ? "bg-hunter-300" : "bg-hunter-400"}`}
-                      style={{ width: `${Math.min((m.alPlanned / Math.max(m.alActual, 1)) * 100, 100)}%`, transformOrigin: "left center", animation: "growX 500ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
-                    />
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5 text-right flex items-center justify-end gap-0.5">{m.alToRequest === 0 ? <><CheckCircle2 size={10} />done</> : m.alOver ? <span className="text-red-500 font-semibold">over</span> : <><span style={{ fontStyle: "italic" }}>{m.alToRequest}</span> left</>}</div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+      {/* Key to the calendar */}
+      <div className="order-3 lg:order-none px-1 pb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-700">
+        {LEAVE_KEYS.map(k => <span key={k} className="flex items-center gap-1.5"><TypeChip type={k} />{LEAVE_TYPES[k].full}</span>)}
+        <span className="flex items-center gap-1.5"><span className="w-7 h-[18px] rounded-sm bg-white border border-dashed border-slate-500"></span>Waiting for approval</span>
+        <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span>Public holiday</span>
+        <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span>Event</span>
+        <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-slate-200 border border-slate-300"></span>Full or locked</span>
+        <span>2/{settings.maxSlotsPerDay} means 2 of {settings.maxSlotsPerDay} places taken that day.</span>
       </div>
     </div>
   );
@@ -1116,11 +956,11 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
   const today = todayStr();
   const monthLocked = isMonthLocked(year, month);
   return (
-    <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="hidden sm:flex px-3 py-2 bg-hunter-700 font-semibold text-sm text-white items-center gap-1.5 tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
+    <div className="bg-white sm:rounded-sm border-y sm:border border-slate-200 shadow-sm overflow-hidden">
+      <div className="hidden lg:flex px-3 py-2.5 bg-hunter-700 font-semibold text-[15px] text-white items-center gap-1.5 tracking-wide uppercase" style={{ fontFamily: "Jost, sans-serif" }}>
         {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-hunter-300" />}
       </div>
-      <div className="grid grid-cols-7 text-[10px] sm:text-xs text-slate-400 border-b border-slate-100">
+      <div className="grid grid-cols-7 text-xs text-slate-600 border-b border-slate-100">
         {DAY_NAMES.map(d => <div key={d} className="text-center py-1 font-medium">{d}</div>)}
       </div>
       <div className="grid grid-cols-7">
@@ -1128,8 +968,10 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           const dateStr = toDateStr(date);
           const inMonth = date.getMonth() === month;
           const allDayReqs = requestsByDate.get(dateStr) || [];
-          const approvedReqs = allDayReqs.filter(isApproved);
-          const pendingCount = allDayReqs.filter(r => r.status === "pending").length;
+          // Who's away first, then people waiting for approval, then who's
+          // working, so shifts never push someone's leave into "+2 more".
+          const rank = r => (SHIFT_CODES.includes(r.type) ? 2 : r.status === "pending" ? 1 : 0);
+          const dayReqs = allDayReqs.filter(r => r.status !== "rejected").sort((a, b) => rank(a) - rank(b));
           // Slots = pending + approved leave (working shifts A/C don't take one).
           const used = allDayReqs.filter(countsAsLeave).length;
           const max = settings.maxSlotsPerDay;
@@ -1143,7 +985,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           let cellStyle = {};
           const primaryLabel = inMonth && hasAnyLabel ? (dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0]) : null;
           if (!inMonth) { cellBg = "bg-slate-50"; }
-          else if (cellLocked || full) { cellBg = "bg-slate-100"; }
+          else if (cellLocked || full) { cellBg = "bg-slate-200/70"; }
           else if (primaryLabel) { cellStyle = { backgroundColor: getLabelBg(primaryLabel.text) }; }
           // Outline the whole cell for PH/event days — a shape signal, not just
           // a color tint, so it reads at a glance even among busy leave chips.
@@ -1159,52 +1001,38 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
-              className={`text-left border-b border-r border-slate-100 px-1 py-1.5 sm:p-1.5 min-h-[100px] sm:min-h-[110px] flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
+              className={`text-left border-b border-r border-slate-100 p-0.5 sm:p-1.5 min-h-[104px] sm:min-h-[116px] min-w-0 flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
-                <div className={`text-[11px] sm:text-xs font-medium ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-300" : cellLocked ? "text-slate-400" : "text-slate-600"}`}>
+                <div className={`px-0.5 text-[13px] font-semibold ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-600" : "text-slate-700"}`}>
                   {date.getDate()}
                 </div>
-                <div className="flex items-center gap-0.5">
-                  {pendingCount > 0 && <Clock size={10} className="text-hunter-400" />}
-                  {/* lock shown on month header only */}
-                </div>
+                {inMonth && <span className={`text-[11px] px-0.5 tabular-nums ${full ? "text-red-700 font-semibold" : "text-slate-600"}`}>{full ? "Full" : `${used}/${max}`}</span>}
               </div>
 
               {/* Label chips — bumped from 9px to 10px min */}
               {dayLabels.length > 0 && (
                 <div className="flex flex-col gap-0.5">
                   {dayLabels.map(l => (
-                    <div key={l.id} className="text-[10px] px-1 rounded truncate font-medium" style={{ backgroundColor: getLabelColor(l.text), color: getLabelInk(l.text) }}>{l.text}</div>
+                    <div key={l.id} title={l.text} className="text-[11px] leading-tight px-1 py-0.5 rounded-sm font-semibold line-clamp-2 break-words" style={{ backgroundColor: getLabelColor(l.text), color: getLabelInk(l.text) }}>{l.text}</div>
                   ))}
                 </div>
               )}
 
-              {/* Name-only chips — leave type shown via chip colour */}
+              {/* Name on every chip; the type code joins it once there's room */}
               <div className="flex-1 flex flex-col gap-0.5 overflow-hidden">
-                {approvedReqs.slice(0, 5).map(r => {
-                  const member = members.find(m => m.id === r.memberId);
-                  const name = member ? member.name : "?";
+                {dayReqs.slice(0, 5).map(r => {
+                  const name = members.find(m => m.id === r.memberId)?.name || "?";
+                  const pending = r.status === "pending";
                   return (
-                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="text-[10px] leading-tight px-0.5 py-0.5 rounded border truncate font-medium" style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", borderWidth: 1.5, backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>
-                      {name}
+                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}${pending ? " (waiting for approval)" : ""}`} className="text-[11px] leading-[14px] tracking-tight px-[3px] py-0.5 rounded-sm font-medium flex items-baseline gap-[3px] min-w-0" style={typeStyle(r.type, pending)}>
+                      <span className="hidden sm:inline font-bold shrink-0">{r.type}</span>
+                      <span className="overflow-hidden whitespace-nowrap sm:text-ellipsis">{name}</span>
                     </div>
                   );
                 })}
-                {approvedReqs.length > 5 && <div className="text-[10px] text-slate-400">+{approvedReqs.length - 5} more</div>}
+                {dayReqs.length > 5 && <div className="text-[11px] text-slate-600 px-0.5">+{dayReqs.length - 5} more</div>}
               </div>
-
-              {/* Slot counter — plain text with separator line */}
-              {inMonth && (
-                <div className="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span className={`text-[10px] ${used >= max ? "text-red-700 font-semibold" : "text-slate-600"}`} style={{ fontStyle: "italic" }}>
-                    {Math.min(used, max)}/{max}{used >= max ? " full" : ""}
-                  </span>
-                  {used > max && (
-                    <span className="text-[10px] text-orange-400">+{used - max}</span>
-                  )}
-                </div>
-              )}
             </button>
           );
         })}
@@ -1223,14 +1051,14 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-          <div className="font-semibold text-slate-800 flex items-center gap-2 tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><Users size={16} className="text-hunter-600" />Who are you?</div>
-          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
+          <div className="font-semibold text-slate-800 flex items-center gap-2 tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}><Users size={16} className="text-hunter-600" />Who are you?</div>
+          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
         <div className="p-4">
-          <p className="text-xs text-slate-500 mb-3">Pick your name — leave requests on this device will be made as you. You'll need your passcode.</p>
+          <p className="text-xs text-slate-600 mb-3">Pick your name — leave requests on this device will be made as you. You'll need your passcode.</p>
           {members.length > 6 && (
             <div className="relative mb-2">
-              <MagnifyingGlass size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <MagnifyingGlass size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
               <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="Search your name…" className="w-full border border-slate-200 rounded-sm pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
             </div>
           )}
@@ -1239,13 +1067,13 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
               <button key={m.id} onClick={() => setVerifying(m)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-sm border text-sm text-left transition ${m.id === current ? "border-hunter-400 bg-hunter-50 font-semibold text-hunter-800" : "border-slate-100 text-slate-700 hover:border-hunter-200 hover:bg-hunter-50/40"}`}>
                 <span className="flex items-center gap-1.5">{m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
-                {m.passcode ? <Lock size={12} className="text-slate-400" /> : <span className="text-[10px] text-slate-400">no code yet</span>}
+                {m.passcode ? <Lock size={12} className="text-slate-500" /> : <span className="text-[11px] text-slate-600">no code yet</span>}
               </button>
             ))}
-            {members.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No team members yet.</div>}
-            {members.length > 0 && shown.length === 0 && <div className="text-sm text-slate-400 text-center py-4">No name matches "{q}".</div>}
+            {members.length === 0 && <div className="text-sm text-slate-600 text-center py-4">No team members yet.</div>}
+            {members.length > 0 && shown.length === 0 && <div className="text-sm text-slate-600 text-center py-4">No name matches "{q}".</div>}
           </div>
-          <button onClick={onClose} className="w-full text-xs text-slate-400 mt-3">Skip for now</button>
+          <button onClick={onClose} className="btn-link w-full justify-center mt-1">Skip for now</button>
         </div>
       </div>
       {verifying && <div onClick={e => e.stopPropagation()}><PasscodeModal member={verifying} updateMembers={updateMembers} onClose={() => setVerifying(null)} onVerified={() => { onPick(verifying.id); setVerifying(null); }} /></div>}
@@ -1269,40 +1097,40 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Key size={16} className="text-hunter-600" />{member.name}'s Passcode</div>
-          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
+          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
         <div className="p-4 space-y-3">
           {mode === "none" && <>
             <p className="text-sm text-slate-600">{member.name} doesn't have a passcode yet. Ask your manager for a starter code, then come back here.</p>
-            <button onClick={onClose} className="w-full border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-sm py-2 text-sm font-semibold">OK</button>
+            <button onClick={onClose} className="btn btn-secondary w-full">OK</button>
           </>}
           {mode === "verify" && <>
-            <label className="text-xs font-medium text-slate-500">{member.mustChangeCode ? "Enter the starter code from your manager" : "Enter your passcode"}</label>
+            <label className="text-xs font-medium text-slate-600">{member.mustChangeCode ? "Enter the starter code from your manager" : "Enter your passcode"}</label>
             <input type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
-            <button onClick={handleVerify} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Unlock</button>
-            {!member.mustChangeCode && <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="w-full text-xs text-hunter-700">Change my passcode</button>}
-            <p className="text-xs text-slate-400 text-center">Forgot it? Ask your manager to reset it in Team Members.</p>
+            <button onClick={handleVerify} className="btn btn-primary w-full">Unlock</button>
+            {!member.mustChangeCode && <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="btn-link w-full justify-center">Change my passcode</button>}
+            <p className="text-xs text-slate-600 text-center">Forgot it? Ask your manager to reset it in Team Members.</p>
           </>}
           {mode === "setup" && <>
-            <p className="text-xs text-slate-500">Now choose your own 4–8 digit passcode, {member.name}. You'll need it to request or change your leave.</p>
-            <label className="text-xs font-medium text-slate-500">New passcode</label>
+            <p className="text-xs text-slate-600">Now choose your own 4–8 digit passcode, {member.name}. You'll need it to request or change your leave.</p>
+            <label className="text-xs font-medium text-slate-600">New passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass1} onChange={e => setPass1(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
-            <label className="text-xs font-medium text-slate-500">Confirm</label>
+            <label className="text-xs font-medium text-slate-600">Confirm</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass2} onChange={e => setPass2(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
-            <button onClick={handleSetup} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Set & continue</button>
+            <button onClick={handleSetup} className="btn btn-primary w-full">Set & continue</button>
           </>}
           {mode === "change" && <>
-            <label className="text-xs font-medium text-slate-500">Current passcode</label>
+            <label className="text-xs font-medium text-slate-600">Current passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ""))} className={inp} />
-            <label className="text-xs font-medium text-slate-500">New passcode</label>
+            <label className="text-xs font-medium text-slate-600">New passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass1} onChange={e => setPass1(e.target.value.replace(/\D/g, ""))} className={inp} />
-            <label className="text-xs font-medium text-slate-500">Confirm new</label>
+            <label className="text-xs font-medium text-slate-600">Confirm new</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass2} onChange={e => setPass2(e.target.value.replace(/\D/g, ""))} className={inp} />
             {error && <div className="text-sm text-red-600">{error}</div>}
-            <button onClick={handleChange} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Save & continue</button>
-            <button onClick={() => { setMode("verify"); setError(""); }} className="w-full text-xs text-slate-400">Back</button>
+            <button onClick={handleChange} className="btn btn-primary w-full">Save & continue</button>
+            <button onClick={() => { setMode("verify"); setError(""); }} className="btn-link w-full justify-center mt-1">Back</button>
           </>}
         </div>
       </div>
@@ -1330,15 +1158,15 @@ function EditRequestModal({ request, member, labels, onSave, onClose, validate }
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit — {fmtDate(request.date)}</div>
-          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
+          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
         <div className="p-4 space-y-3">
-          <div><label className="text-xs font-medium text-slate-500">Leave type</label>
+          <div><label className="text-xs font-medium text-slate-600">Leave type</label>
             <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{leaveKeysFor(member).filter(k => k === request.type || phDayTypeOk(labels, request.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
-          <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
+          <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
           {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
-          <button onClick={save} disabled={busy} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 text-white rounded-sm py-2 text-sm font-semibold">{busy ? "Checking…" : "Save changes"}</button>
+          <button onClick={save} disabled={busy} className="btn btn-primary w-full">{busy ? "Checking…" : "Save changes"}</button>
         </div>
       </div>
     </div>
@@ -1377,11 +1205,11 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
       <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div>
-            <div className="font-semibold text-slate-800 flex items-center gap-1.5"><CalendarDays size={16} className="text-hunter-600" />{niceDate}{locked && <Lock size={14} className="text-slate-400" />}{managerAuthed && <span className="text-[10px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
-            <div className="text-xs text-slate-400 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} slots used{full ? " · full, no more leave requests" : ""}</div>
+            <div className="panel-title">{niceDate}{locked && <Lock size={14} className="text-slate-500" />}{managerAuthed && <span className="text-[11px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
+            <div className="text-xs text-slate-600 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} slots used{full ? " · full, no more leave requests" : ""}</div>
             {manuallyLocked && <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><ShieldAlert size={12} />Locked by manager{lockReason ? `: ${lockReason}` : ""}</div>}
           </div>
-          <button aria-label="Close" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+          <button aria-label="Close" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
         </div>
         {dayLabels.length > 0 && (
           <div className="px-4 pt-3 space-y-1">
@@ -1389,17 +1217,17 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
               <div key={l.id} className="flex items-center gap-2 text-sm rounded-sm px-2.5 py-1.5 border border-slate-100" style={{ backgroundColor: getLabelBg(l.text) }}>
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>
                 <span className="text-slate-700 font-medium">{l.text}</span>
-                <span className="text-[10px] text-slate-500 ml-auto shrink-0">{isPHLabel(l.text) ? "Public holiday" : "Event"}</span>
+                <span className="text-[11px] text-slate-600 ml-auto shrink-0">{isPHLabel(l.text) ? "Public holiday" : "Event"}</span>
               </div>
             ))}
           </div>
         )}
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={(locked && !managerAuthed) || full} className="w-full mb-3 flex items-center justify-center gap-1.5 bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform]" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
-              {full ? <>Day full ({slotsUsed}/{settings.maxSlotsPerDay})</> : <><Plus size={16} /> Request Leave for this day</>}
+            <button onClick={() => onRequestLeave(dateStr)} disabled={(locked && !managerAuthed) || full} className="btn btn-primary w-full mb-3">
+              {full ? <>Day full ({slotsUsed}/{settings.maxSlotsPerDay})</> : <><Plus size={16} /> Request leave for this day</>}
             </button>
-            {dayRequests.length === 0 ? <div className="text-sm text-slate-400 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
+            {dayRequests.length === 0 ? <div className="text-sm text-slate-500 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
               <div className="space-y-2">
                 {dayRequests.map(r => {
                   const member = members.find(m => m.id === r.memberId);
@@ -1411,30 +1239,30 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                       <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
                         <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
+                          <TypeChip type={r.type} />
                           <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition" />
                         </div>
                       </button>
                       {pending && <div className="text-xs text-hunter-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
                       {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason && canSeeReason(r) ? ` — "${r.rejectReason}"` : ""}</div>}
-                      {r.reason && canSeeReason(r) && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
-                      <div className="text-[10px] text-slate-500 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
+                      {r.reason && canSeeReason(r) && <div className="text-xs text-slate-500 mt-1">"{r.reason}"</div>}
+                      <div className="text-[11px] text-slate-600 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
                       {(managerAuthed || isMine(r)) && <div className="flex items-center gap-2 mt-2 flex-wrap">
                         {locked && !managerAuthed
-                          ? <span className="text-xs text-slate-400 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span>
+                          ? <span className="text-xs text-slate-500 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span>
                           : managerAuthed
                             ? (
                               // Manager: direct edit + delete, no passcode, bypasses lock
                               <>
-                                {!rejected && <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>}
-                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => removeRequest(r)} />
+                                {!rejected && <button onClick={() => setEditingRequest(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
+                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="btn btn-danger btn-sm" onConfirm={() => removeRequest(r)} />
                               </>
                             )
                             : (
                               // Staff: passcode-gated edit + delete
                               <>
-                                {!rejected && <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>}
-                                <button onClick={() => setPasscodeForDelete(r)} className="text-xs px-3 py-1.5 rounded-sm border border-red-200 text-red-500 hover:bg-red-50 flex items-center gap-1 min-h-[36px]"><Trash2 size={12} />Delete</button>
+                                {!rejected && <button onClick={() => setPasscodeFor(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
+                                <button onClick={() => setPasscodeForDelete(r)} className="btn btn-danger btn-sm"><Trash2 size={12} />Delete</button>
                               </>
                             )
                         }
@@ -1447,15 +1275,15 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
           </div>
         ) : (
           <div className="p-4">
-            <button onClick={() => onSelectMember(null)} className="text-xs text-hunter-700 mb-3 flex items-center gap-1"><ChevronLeft size={14} />Back</button>
+            <button onClick={() => onSelectMember(null)} className="btn-link mb-2"><ChevronLeft size={14} />Back</button>
             <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">{selectedMember.name}{selectedMember.isKeyholder && <Key size={14} className="text-amber-500" />}</div>
-            <div className="text-sm text-slate-500 mb-2 bg-slate-50 rounded-sm p-2.5 space-y-1">
+            {(managerAuthed || me?.id === selectedMember.id) && <div className="text-sm text-slate-600 mb-3 bg-slate-50 rounded-sm p-2.5 space-y-1">
               {usesNewRules(dateYear) ? (() => {
                 const u = alUtilization(allRequests, selectedMember, dateYear);
                 const ph = memberPhLedger(allRequests, labels, selectedMember.id, dateYear)[date.getMonth()];
                 return <>
                   <div className="flex justify-between"><span>AL {dateYear}:</span><span className="font-semibold text-slate-700">{u.applied} of {u.entitlement} applied ({u.pct}%)</span></div>
-                  <div className="flex justify-between"><span>Jan–Jun target:</span><span className={`font-semibold ${u.h1Behind ? "text-amber-700" : "text-hunter-700"}`}>{u.h1} of {u.h1Target}{u.h1Behind ? " — behind" : " — met"}</span></div>
+                  <div className="flex justify-between"><span>Jan–Jun target:</span><span className={`font-semibold text-slate-700`}>{u.h1} of {u.h1Target} booked</span></div>
                   <div className="flex justify-between"><span>PH in {MONTH_NAMES[date.getMonth()]}:</span><span className="font-semibold text-slate-700">{Math.max(ph.left, 0)} available{ph.used ? ` (${ph.used} used)` : ""}</span></div>
                 </>;
               })() : <>
@@ -1466,20 +1294,20 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                 ? <div className="flex justify-between"><span>CCL in {MONTH_NAMES[date.getMonth()]}:</span><span className="font-semibold text-slate-700">{Math.max(memberCclLedger(allRequests, selectedMember, dateYear)[date.getMonth()].left, 0)} available (of {selectedMember.cclBalance} a year)</span></div>
                 : <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, dateYear), 0)} left ({cclUsed(selectedMember.id, dateYear)} used of {selectedMember.cclBalance || 0})</span></div>)}
               {hasGpl(selectedMember) && <div className="flex justify-between"><span>GPL balance:</span><span className="font-semibold text-slate-700">{Math.max(selectedMember.gplBalance - gplTaken(allRequests, selectedMember.id), 0)} left of {selectedMember.gplBalance}{selectedMember.gplEnd ? ` (by ${fmtDate(selectedMember.gplEnd)})` : ""}</span></div>}
-            </div>
-            <div className="text-xs font-semibold text-slate-500 mb-1">All leave requests in {dateYear}</div>
+            </div>}
+            <div className="text-xs font-semibold text-slate-600 mb-1">All leave requests in {dateYear}</div>
             <div className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
               {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(dateYear))).sort((a, b) => a.date.localeCompare(b.date)).map(r => (
                 <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1 gap-2">
                   <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
-                  {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
-                  {r.reason && canSeeReason(r) && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
-                  <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
-                  {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
+                  {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-500 uppercase">Rejected</span>}
+                  {r.reason && canSeeReason(r) && <span className="text-xs text-slate-600 truncate flex-1 text-right">{r.reason}</span>}
+                  <TypeChip type={r.type} />
+                  {(r.createdAt || r.updatedAt) && <span className="text-[11px] text-slate-600 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
                 </div>
               ))}
-              {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(dateYear))).length === 0 && <div className="text-sm text-slate-400 text-center py-4">No leave requests on record.</div>}
+              {allRequests.filter(r => r.memberId === selectedMember.id && r.date.startsWith(String(dateYear))).length === 0 && <div className="text-sm text-slate-600 text-center py-4">No leave requests on record.</div>}
             </div>
           </div>
         )}
@@ -1629,7 +1457,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
         <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
             <div className="font-semibold text-slate-800 flex items-center gap-2">{roDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
-            <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+            <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
           </div>
           <div className="p-4 space-y-3">
             {roDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3">
@@ -1642,8 +1470,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
             </div>}
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.map(fmtDate).join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
-              <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-sm py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
-              <button onClick={() => handleSubmit({ passcodeOk: true, confirmed: true })} disabled={busy} className="flex-1 bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 text-white rounded-sm py-2 text-sm font-semibold">{busy ? "Submitting…" : "Confirm & Submit"}</button>
+              <button onClick={() => setStep(1)} className="btn btn-secondary flex-1">Back</button>
+              <button onClick={() => handleSubmit({ passcodeOk: true, confirmed: true })} disabled={busy} className="btn btn-primary flex-1">{busy ? "Submitting…" : "Confirm and submit"}</button>
             </div>
           </div>
         </div>
@@ -1657,18 +1485,18 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-hunter-600" />New Leave Request</div>
-          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+          <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
         </div>
         <div className="p-4 space-y-3">
           {members.length === 0 && <div className="text-sm text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-sm p-2">No team members yet. Add them in the Manager page first.</div>}
           {staffLocked ? (
             <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-sm px-3 py-2">
               <span className="text-sm text-slate-700">Requesting as <span className="font-semibold">{me.name}</span></span>
-              <button onClick={onSwitchUser} className="text-xs text-hunter-700 hover:underline flex items-center gap-1"><UserSwitch size={12} />Not you?</button>
+              <button onClick={onSwitchUser} className="btn-link"><UserSwitch size={12} />Not you?</button>
             </div>
           ) : (
             <div>
-              <label className="text-xs font-medium text-slate-500">Team member</label>
+              <label className="text-xs font-medium text-slate-600">Team member</label>
               <select value={memberId} onChange={e => { setMemberId(e.target.value); setPasscodeVerified(false); }} className={cls}>
                 <option value="">Select team member</option>
                 {members.map(m => <option key={m.id} value={m.id}>{m.name}{m.isKeyholder ? " (Keyholder)" : ""}</option>)}
@@ -1682,21 +1510,21 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
           {memberId && selectedMember && (
             <div className="bg-slate-50 rounded-sm p-2.5 space-y-1.5">
-              <div className="text-xs font-semibold text-slate-500 mb-1">Leave Balance{nr ? ` · ${startYear}` : ""}</div>
+              <div className="text-xs font-semibold text-slate-600 mb-1">Leave Balance{nr ? ` · ${startYear}` : ""}</div>
               {nr ? <>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.line }}></span>Annual Leave (AL)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${nr.rangeAl > nr.alLeft ? "text-red-600" : "text-hunter-700"}`}>
                     {nr.alLeft} left{nr.rangeAl > 0 ? ` · using ${nr.rangeAl}` : ""}{nr.rangeAl > nr.alLeft && <><AlertTriangle size={11} />insufficient</>}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 pl-3.5">
+                <div className="text-[11px] text-slate-600 pl-3.5">
                   Applied {nr.util.applied} of {nr.util.entitlement} ({nr.util.pct}%) · {nr.util.h1Behind
-                    ? <span className="text-amber-700 font-medium">needs {nr.util.h1Target} by 30 Jun ({nr.util.h1} so far)</span>
+                    ? <span>{nr.util.h1} of {nr.util.h1Target} booked for Jan–Jun</span>
                     : <span className="text-hunter-700">Jan–Jun target met ({nr.util.h1}/{nr.util.h1Target})</span>}
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>Public Holiday (PH)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>Public Holiday (PH)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${nr.phShort ? "text-red-600" : nr.ph.left >= PH_MAX_HELD ? "text-amber-700" : "text-hunter-700"}`}>
                     {Math.max(nr.ph.left, 0)} available in {MONTH_NAMES[startMonthIdx].slice(0, 3)}{nr.rangePh > 0 ? ` · using ${nr.rangePh}` : ""}{nr.phShort && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1704,7 +1532,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 {nr.ph.left >= PH_MAX_HELD && <div className="text-[11px] text-amber-800 pl-3.5">You're at the {PH_MAX_HELD}-PH maximum. New public holidays are lost until you use some.</div>}
                 {(selectedMember.cclBalance || 0) > 0 && (
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>Child Care Leave (CCL)</span>
+                    <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.line }}></span>Child Care Leave (CCL)</span>
                     <span className={`text-xs font-semibold flex items-center gap-1 ${nr.cclShort ? "text-red-600" : "text-hunter-700"}`}>
                       {Math.max(nr.ccl.left, 0)} available in {MONTH_NAMES[startMonthIdx].slice(0, 3)}{nr.rangeCcl > 0 ? ` · using ${nr.rangeCcl}` : ""}{nr.cclShort && <><AlertTriangle size={11} />insufficient</>}
                     </span>
@@ -1712,13 +1540,13 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 )}
               </> : <>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>Annual Leave (AL)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.line }}></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold flex items-center gap-1 ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>Public Holiday (PH)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>Public Holiday (PH)</span>
                 <span className={`text-xs font-semibold flex items-center gap-1 ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
@@ -1726,7 +1554,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               </>}
               {!nr && (selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>Child Care Leave (CCL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.line }}></span>Child Care Leave (CCL)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1734,7 +1562,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               )}
               {hasGpl(selectedMember) && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.bg }}></span>Parental Leave (GPL){selectedMember.gplStart && selectedMember.gplEnd ? ` · ${fmtDate(selectedMember.gplStart)}–${fmtDate(selectedMember.gplEnd)}` : ""}</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.line }}></span>Parental Leave (GPL){selectedMember.gplStart && selectedMember.gplEnd ? ` · ${fmtDate(selectedMember.gplStart)}–${fmtDate(selectedMember.gplEnd)}` : ""}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${gplDaysInRange > gplRemaining ? "text-red-600" : gplRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {gplRemaining} left{gplDaysInRange > 0 ? ` · using ${gplDaysInRange}` : ""}{gplDaysInRange > gplRemaining && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1744,18 +1572,18 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} min={minDate} className={cls} /></div>
-            <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={minDate && minDate > start ? minDate : start} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-600">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} min={minDate} className={cls} /></div>
+            <div><label className="text-xs font-medium text-slate-600">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={minDate && minDate > start ? minDate : start} className={cls} /></div>
           </div>
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
-            <div className="flex-1"><label className="text-xs font-medium text-slate-500">Default leave type</label>
+            <div className="flex-1"><label className="text-xs font-medium text-slate-600">Default leave type</label>
               <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
-            <button onClick={applyBulk} className="border border-slate-200 rounded-sm px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Apply to all</button>
+            <button onClick={applyBulk} className="btn btn-secondary">Apply to all</button>
           </div>
           {range.length > 0 && (
             <div>
-              <label className="text-xs font-medium text-slate-500">Per-day leave type</label>
+              <label className="text-xs font-medium text-slate-600">Per-day leave type</label>
               <div className="mt-1 border border-slate-200 rounded-sm max-h-48 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
                 {range.map(d => {
                   const date = parseDateStr(d);
@@ -1765,27 +1593,27 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   return (
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : dFull ? "bg-slate-100" : ""}`}>
                       <div className="min-w-0">
-                        <span className="text-sm text-slate-600 flex items-center gap-1">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-400" />}{dFull && <span className="text-[10px] font-semibold text-red-700 uppercase">Full</span>}</span>
+                        <span className="text-sm text-slate-700 flex items-center gap-1 whitespace-nowrap">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-500" />}{dFull && <span className="text-[11px] font-semibold text-red-700 uppercase">Full</span>}</span>
                         {dLabels.map(l => (
                           <span key={l.id} className="flex items-center gap-1 text-[11px] text-slate-500 truncate">
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>{l.text}
                           </span>
                         ))}
                       </div>
-                      <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
+                      <select value={getType(d)} onChange={e => setDayType(d, e.target.value)} className="shrink-0 w-[165px] sm:w-auto text-ellipsis border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">
                         {leaveKeysFor(selectedMember).filter(k => allowedOn(d, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                       </select>
                     </div>
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Any full 7 days needs at least 2 OFF. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
+              <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Any full 7 days needs at least 2 OFF. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
-          <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
+          <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>{busy ? "Checking…" : "Submit Request"}</button>
+          <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="btn btn-primary w-full">{busy ? "Checking…" : "Submit request"}</button>
         </div>
       </div>
     </div>
@@ -1794,16 +1622,17 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
 
 // ===================== Manager View =====================
 const MANAGER_TABS = [
-  { id: "reports", label: "Approvals & Reports", icon: FileSpreadsheet },
-  { id: "team", label: "Team Members", icon: Users },
-  { id: "labels", label: "Calendar Labels", icon: Tag },
-  { id: "locked", label: "Locked Dates", icon: Lock },
+  { id: "reports", label: "Approvals", icon: CheckCircle2 },
+  { id: "team", label: "Team", icon: Users },
+  { id: "log", label: "Requests", icon: ClipboardList },
+  { id: "labels", label: "Labels", icon: Tag },
+  { id: "locked", label: "Locked dates", icon: Lock },
   { id: "settings", label: "Settings", icon: SettingsIcon },
-  { id: "log", label: "All Requests", icon: ClipboardList },
 ];
 
 function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, planYear, pendingApprovals, refresh, showToast }) {
   const [tab, setTab] = useState("reports");
+  const logOut = extra => <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className={`btn btn-secondary ${extra}`}><LogOut size={15} />Log out</button>;
   function logIn() { if (pwInput === managerPasswordOf(settings)) { setAuthed(true); setPwInput(""); setPwError(""); } else setPwError("Incorrect password."); }
   const totalAlerts = pendingApprovals;
 
@@ -1812,7 +1641,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       <div className="bg-hunter-900 p-4 flex items-center gap-3">
         <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
         <div>
-          <div className="font-semibold text-white tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Manager Login</div>
+          <div className="font-semibold text-white tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}>Manager Login</div>
           <div className="text-xs text-hunter-200/80">Access team management tools</div>
         </div>
       </div>
@@ -1820,8 +1649,8 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         <div className="w-full max-w-sm">
           <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") logIn(); }} />
           {pwError && <div role="alert" className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
-          <button onClick={logIn} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform] flex items-center justify-center gap-1.5" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><SignIn size={15} />Log in</button>
-          <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
+          <button onClick={logIn} className="btn btn-primary w-full"><SignIn size={15} />Log in</button>
+          <div className="text-xs text-slate-600 mt-3 text-center">Contact your store manager if you need access.</div>
         </div>
       </div>
     </div>
@@ -1829,30 +1658,28 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-        {/* Tab row with fade-right scroll hint */}
-        <div className="relative min-w-0 sm:flex-1">
-          <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
-            {MANAGER_TABS.map(t => {
-              const Icon = t.icon;
-              return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`relative whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-normal uppercase transition ${tab === t.id ? "bg-hunter-700 text-white shadow-sm" : t.id === "reports" && totalAlerts > 0 ? "bg-white text-slate-600 border border-hunter-300 hover:bg-slate-50" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`} style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>
-                  <Icon size={14} />{t.label}
-                  {t.id === "reports" && totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
-                </button>
-              );
-            })}
-          </div>
+      <div className="flex items-center justify-between gap-3 mb-3 sm:mb-4">
+        {/* All six are always in view: two rows of three on a phone */}
+        <div role="tablist" aria-label="Manager" className="grid grid-cols-3 w-full lg:w-auto lg:flex gap-1.5">
+          {MANAGER_TABS.map(t => {
+            const Icon = t.icon;
+            return (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-1.5 px-2 lg:px-4 py-2 min-h-[44px] rounded-sm text-[13px] lg:text-sm font-semibold transition border ${tab === t.id ? "bg-hunter-700 text-white border-hunter-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}>
+                <Icon size={16} />{t.label}
+                {t.id === "reports" && totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1 -right-1 bg-red-600 text-white text-[11px] font-semibold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
+              </button>
+            );
+          })}
         </div>
-        <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-normal uppercase bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition self-end sm:self-auto sm:shrink-0" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><LogOut size={14} />Log Out</button>
+        {logOut("hidden lg:inline-flex")}
       </div>
       {managerPasswordOf(settings) === FIRST_LOGIN_PASSWORD && (
         <div role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-sm p-3 flex items-center justify-between gap-3 flex-wrap">
           <span className="flex items-center gap-1.5"><AlertTriangle size={14} className="shrink-0" />You're still using the original password, which is public. Please change it now.</span>
-          <button onClick={() => setTab("settings")} className="text-xs font-semibold px-3 py-1.5 min-h-[36px] rounded-sm bg-red-600 hover:bg-red-700 text-white">Change password</button>
+          <button onClick={() => setTab("settings")} className="btn btn-alert btn-sm">Change password</button>
         </div>
       )}
-      <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
+      <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-3 sm:p-5 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
           {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
           {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={planYear} labels={labels} showToast={showToast} />}
@@ -1862,6 +1689,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
           {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} planYear={planYear} labels={labels} refresh={refresh} showToast={showToast} />}
         </div>
       </div>
+      <div className="lg:hidden flex justify-center mt-4">{logOut("")}</div>
     </div>
   );
 }
@@ -1922,9 +1750,9 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
           <div className="font-semibold text-hunter-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
           <p className="text-xs text-hunter-600 mb-2">These requests need manager approval — see the reason next to each. Approve to add to calendar or reject to remove.</p>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <button onClick={() => approve([...selAppr])} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
-            <RejectButton label={`Reject Selected (${selAppr.size})`} disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onReject={reason => reject([...selAppr], reason)} />
-            <ConfirmButton label="Approve All" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1" onConfirm={() => approve(pappr.map(r => r.id))} />
+            <button onClick={() => approve([...selAppr])} disabled={selAppr.size === 0} className={`btn btn-primary btn-sm ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve selected ({selAppr.size})</button>
+            <RejectButton label={`Reject selected (${selAppr.size})`} disabled={selAppr.size === 0} className="btn btn-secondary btn-sm" onReject={reason => reject([...selAppr], reason)} />
+            <ConfirmButton label="Approve all" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="btn btn-primary btn-sm " onConfirm={() => approve(pappr.map(r => r.id))} />
           </div>
           <div className="space-y-2">
             {pappr.map(r => {
@@ -1937,18 +1765,18 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     <div className="flex items-center gap-2 flex-wrap border border-hunter-100 bg-white rounded-sm p-2 text-sm">
                       <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
                       <div className="flex-1 min-w-[180px]">
-                        <div className="font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
-                          {r.pendingReason === "keyholder" && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
-                          {r.pendingReason === "ro" && <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-2 py-0.5">RO needs approval</span>}
+                        <div className="font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <TypeChip type={r.type} />
+                          {r.pendingReason === "keyholder" && <span className="text-[11px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
+                          {r.pendingReason === "ro" && <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-2 py-0.5">RO needs approval</span>}
                         </div>
-                        {r.reason && <div className="text-xs text-slate-400">"{r.reason}"</div>}
-                        <div className="text-xs text-slate-400">
+                        {r.reason && <div className="text-xs text-slate-500">"{r.reason}"</div>}
+                        <div className="text-xs text-slate-600">
                           {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 ml-auto">
-                        <button onClick={() => approve([r.id])} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                        <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => reject([r.id], reason)} />
+                        <button onClick={() => approve([r.id])} className="btn btn-primary btn-sm "><CheckCircle2 size={12} />Approve</button>
+                        <RejectButton label="Reject" className="btn btn-secondary btn-sm" onReject={reason => reject([r.id], reason)} />
                       </div>
                     </div>
                   </div>
@@ -1960,16 +1788,16 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
       )}
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <div className="font-semibold text-slate-800 flex items-center gap-1.5"><FileSpreadsheet size={16} className="text-hunter-600" />Monthly Report</div>
+          <div className="panel-title">Monthly Report</div>
           <div className="relative">
             <select value={ri} onChange={e => setRi(Number(e.target.value))} className="appearance-none border border-slate-200 rounded-sm px-3 py-1.5 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 bg-white text-slate-700">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
-            <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <ChevronDown size={14} className="hidden" />
           </div>
         </div>
         {ri === 1 && <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {rm.label}: {ds}.</div>}
-        <div className="flex justify-end mb-2"><button onClick={exportXL} className="text-sm bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 font-medium flex items-center gap-1.5 min-h-[36px]"><Download size={14} />Export {rm.label} to Excel</button></div>
+        <div className="flex justify-end mb-2"><button onClick={exportXL} className="btn btn-primary"><Download size={14} />Export {rm.label} to Excel</button></div>
         <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-sm">
-          {mr.length === 0 ? <div className="text-sm text-slate-400 text-center py-3">No requests yet for {rm.label}.</div> : (
+          {mr.length === 0 ? <div className="text-sm text-slate-600 text-center py-3">No requests yet for {rm.label}.</div> : (
             <div className="space-y-1 p-2">
               {mr.map(r => {
                 const m = members.find(mm => mm.id === r.memberId); return (
@@ -1977,9 +1805,9 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                     <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                     <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
-                    {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
-                    {r.reason && <span className="text-xs text-slate-400 truncate flex-1">{r.reason}</span>}
-                    <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
+                    {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-500 uppercase">Rejected</span>}
+                    {r.reason && <span className="text-xs text-slate-600 truncate flex-1">{r.reason}</span>}
+                    <TypeChip type={r.type} />
                   </div>
                 );
               })}
@@ -1992,9 +1820,12 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
 }
 
 // ---------- Team Members ----------
+const TEAM_GRID = "md:grid-cols-[minmax(110px,1fr)_190px_48px_48px_48px_minmax(170px,1.3fr)_20px] gap-x-4 items-center";
 function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, currentYear, labels, showToast }) {
   const [newName, setNewName] = useState("");
   const [newAl, setNewAl] = useState(14);
+  const [openId, setOpenId] = useState(null);
+  const [byAl, setByAl] = useState(false);
   function addMember() {
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
@@ -2046,18 +1877,27 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
     updateMembers(ms => ms.map(m => ({ ...m, order: pos.get(m.id) ?? m.order })).sort((a, b) => a.order - b.order));
   }
   const noCode = members.filter(m => !m.passcode);
+  const rows = members.map(m => { const b = memberBalances(m, requests, labels, currentYear); return { m, b, flags: balanceFlags(b), code: m.mustChangeCode ? <span key="code" className="text-xs text-slate-700">Starter code <b className="tracking-widest text-slate-900 text-sm">{m.passcode}</b></span> : null }; });
+  const flagged = rows.filter(r => r.flags.length).length;
+  if (byAl) rows.sort((x, y) => y.b.alLeft - x.b.alLeft);
   const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Users size={16} className="text-hunter-600" />Team Members ({currentYear})</div>
+      <div className="mb-3 flex items-center justify-between gap-3 flex-wrap">
+        <h2 className="panel-title">Team, {currentYear}<span className="font-normal text-slate-600 text-sm ml-2">{members.length} people{flagged ? `, ${flagged} to check` : ""}</span></h2>
+        <button onClick={() => setByAl(v => !v)} aria-pressed={byAl} className="btn-link">{byAl ? "Back to team order" : "Sort by AL left"}</button>
+      </div>
       {noCode.length > 0 && (
         <div className="mb-3 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-sm p-3 flex items-center justify-between gap-3 flex-wrap">
           <span>{noCode.length} team member{noCode.length !== 1 ? "s have" : " has"} no passcode and can't request leave yet: {noCode.map(m => m.name).join(", ")}.</span>
-          <button onClick={() => giveCodes(noCode.map(m => m.id))} className="text-xs font-semibold px-3 py-1.5 min-h-[36px] rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white">Give starter codes</button>
+          <button onClick={() => giveCodes(noCode.map(m => m.id))} className="btn btn-primary btn-sm">Give starter codes</button>
         </div>
       )}
-      <div className="space-y-2">
-        {members.map((m, i) => {
+      <div className="border-t border-slate-200 divide-y divide-slate-200">
+        <div className={`hidden md:grid ${TEAM_GRID} px-2 py-1.5 text-xs text-slate-600`} aria-hidden="true"><span>Name</span><span>Annual leave left</span><span>PH</span><span>CCL</span><span>GPL</span><span>To check</span><span></span></div>
+        {rows.map(({ m, b, flags, code }) => {
+          const i = members.findIndex(x => x.id === m.id);
+          const open = openId === m.id;
           const cu = cclUsed(m.id, currentYear);
           const cr = newRules ? Math.max(memberCclLedger(requests, m, currentYear)[planMonthIdx].left, 0) : Math.max((m.cclBalance || 0) - cu, 0);
           const reqCount = requests.filter(r => r.memberId === m.id).length;
@@ -2072,96 +1912,109 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
           const util = newRules ? alUtilization(requests, m, currentYear) : null;
           const phRow = newRules ? memberPhLedger(requests, labels, m.id, currentYear)[planMonthIdx] : null;
           return (
-            <div key={m.id} className="border border-slate-100 rounded-sm p-2.5 hover:border-slate-200 transition">
+            <div key={m.id}>
+              <button onClick={() => setOpenId(open ? null : m.id)} aria-expanded={open} className={`w-full text-left px-2 py-2.5 min-h-[48px] hover:bg-slate-50 transition flex flex-wrap gap-y-1 md:grid ${TEAM_GRID} ${open ? "bg-slate-50" : ""}`}>
+                <span className="font-semibold text-slate-800 text-[15px] flex items-center gap-1.5 min-w-0 flex-1 md:flex-none"><span className="truncate">{m.name}</span>{m.isKeyholder && <Key size={14} className="text-amber-600 shrink-0" aria-label="Keyholder" />}{!m.passcode && <Unlock size={14} className="text-amber-700 shrink-0" aria-label="No passcode" />}</span>
+                <span className="hidden md:flex items-center gap-2 text-sm text-slate-700 tabular-nums"><span className="w-[72px]"><b className="font-semibold text-slate-900">{b.alLeft}</b> of {b.alTotal}</span><span className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden"><span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, (b.alLeft / Math.max(b.alTotal, 1)) * 100))}%`, backgroundColor: LEAVE_TYPES.AL.line }}></span></span></span>
+                {[b.ph, b.hasCcl ? b.ccl : null, b.gpl ? b.gpl.left : null].map((n, k) => <span key={k} className={`hidden md:block text-sm tabular-nums ${n === null ? "text-slate-600" : "text-slate-900 font-semibold"}`}>{n === null ? "–" : n}</span>)}
+                <span className="hidden md:flex flex-wrap gap-x-3">{code}{flags.map(f => <Flag key={f.text} {...f} />)}</span>
+                <ChevronDown size={16} className={`text-slate-500 transition-transform shrink-0 ${open ? "rotate-180" : ""}`} />
+                <span className="md:hidden w-full flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700 tabular-nums">
+                  {[["AL", b.alLeft], ["PH", b.ph], b.hasCcl && ["CCL", b.ccl], b.gpl && ["GPL", b.gpl.left]].filter(Boolean).map(([t, n]) => <span key={t} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[t].line }}></span>{t} <b className="font-semibold text-slate-900">{n}</b></span>)}
+                </span>
+                {(code || flags.length > 0) && <span className="md:hidden w-full flex flex-wrap gap-x-3">{code}{flags.map(f => <Flag key={f.text} {...f} />)}</span>}
+              </button>
+              {open && <div className="px-2 sm:px-4 pt-2 pb-4 bg-slate-50">
               <div className="flex items-center gap-2 flex-wrap mb-2">
-                <div className="flex flex-col shrink-0 -my-1">
-                  <button onClick={() => moveMember(m.id, -1)} disabled={i === 0} aria-label={`Move ${m.name} up`} className="p-0.5 rounded-sm text-slate-400 hover:text-hunter-700 hover:bg-hunter-50 disabled:opacity-20 disabled:pointer-events-none transition"><ChevronUp size={14} /></button>
-                  <button onClick={() => moveMember(m.id, 1)} disabled={i === members.length - 1} aria-label={`Move ${m.name} down`} className="p-0.5 rounded-sm text-slate-400 hover:text-hunter-700 hover:bg-hunter-50 disabled:opacity-20 disabled:pointer-events-none transition"><ChevronDown size={14} /></button>
+                <div className="flex gap-1 shrink-0">
+                  <button onClick={() => moveMember(m.id, -1)} disabled={i === 0} aria-label={`Move ${m.name} up`} className="btn btn-secondary btn-sm w-9 px-0"><ChevronUp size={14} /></button>
+                  <button onClick={() => moveMember(m.id, 1)} disabled={i === members.length - 1} aria-label={`Move ${m.name} down`} className="btn btn-secondary btn-sm w-9 px-0"><ChevronDown size={14} /></button>
                 </div>
-                <div className="flex-1 font-medium text-slate-700 text-sm min-w-[100px]">{m.name}</div>
+                <div className="flex-1 text-xs text-slate-600"><span className="hidden sm:inline">Move up or down the list</span></div>
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
                   <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-hunter-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> Keyholder
                 </label>
-                <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.mustChangeCode ? <>starter code <strong className="tracking-widest text-slate-800">{m.passcode}</strong></> : m.passcode ? "code set" : "no code"}</span>
-                {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, give a new starter code" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => giveCodes([m.id])} />}
-                <ConfirmButton label="Remove" confirmLabel={reqCount > 0 ? `Yes, remove (${reqCount} record${reqCount !== 1 ? 's' : ''} deleted)` : "Yes, remove"} className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-sm hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
+                <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-600"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.mustChangeCode ? <>starter code <strong className="tracking-widest text-slate-800">{m.passcode}</strong></> : m.passcode ? "code set" : "no code"}</span>
+                {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, give a new starter code" className="btn btn-secondary btn-sm" onConfirm={() => giveCodes([m.id])} />}
+                <ConfirmButton label="Remove" confirmLabel={reqCount > 0 ? `Yes, remove (${reqCount} record${reqCount !== 1 ? 's' : ''} deleted)` : "Yes, remove"} className="btn btn-danger btn-sm" onConfirm={() => removeMember(m.id)} />
               </div>
-              <div className="border border-slate-100 rounded-sm overflow-hidden overflow-x-auto custom-scrollbar">
-                <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 px-2 py-1 bg-slate-50 text-[9px] font-semibold text-slate-400 uppercase tracking-wide min-w-[380px]">
-                  <span></span>{newRules ? <span title={`Yearly AL entitlement for ${currentYear} (default ${DEFAULT_AL_ENTITLEMENT})`}>Entitled</span> : <span title="Initial Allocation">Initial</span>}<span>Actual</span><span>Planned ahead</span><span>Remaining</span>
+              <div className="bg-white border border-slate-200 rounded-sm overflow-hidden mt-2">
+                <div className="grid grid-cols-[40px_60px_60px_64px_1fr] gap-x-2 px-2 py-1 bg-slate-50 text-xs text-slate-600 ">
+                  <span></span>{newRules ? <span title={`Yearly AL entitlement for ${currentYear} (default ${DEFAULT_AL_ENTITLEMENT})`}>Entitled</span> : <span title="Initial Allocation">Initial</span>}<span>Actual</span><span>Ahead</span><span>Left</span>
                 </div>
-                <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
-                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.bg }}></span>AL</span>
+                <div className="grid grid-cols-[40px_60px_60px_64px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 ">
+                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.line }}></span>AL</span>
                   <input type="number" min="0" aria-label={`${m.name} AL ${newRules ? `entitlement ${currentYear}` : "initial allocation"}`} value={alEntitlementOf(m, currentYear)} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title={newRules ? `Yearly AL entitlement for ${currentYear}` : "Initial Allocation — the target staff plan against"} />
                   <input type="number" min="0" aria-label={`${m.name} AL actual`} value={alActual} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
-                  <span className={alOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending AL in months not yet locked">{alPlanned}</span>
+                  <span className={alOver ? "text-red-500 font-semibold" : "text-slate-600"} title="Approved or pending AL in months not yet locked">{alPlanned}</span>
                   <span className={alOver ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{alRemaining} left{alOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
                 {newRules && (
-                  <div className="px-2 py-1 text-[11px] text-slate-500 border-t border-slate-100 min-w-[380px]">
+                  <div className="px-2 py-1 text-[11px] text-slate-600 border-t border-slate-100 ">
                     Applied {util.applied} of {util.entitlement} ({util.pct}%) · {util.h1Behind
-                      ? <span className="text-amber-700 font-semibold">Jan–Jun {util.h1} of {util.h1Target} needed ({Math.round(AL_H1_TARGET * 100)}% by 30 Jun)</span>
+                      ? <span>{util.h1} of {util.h1Target} booked for Jan–Jun</span>
                       : <span className="text-hunter-700">Jan–Jun target met ({util.h1}/{util.h1Target})</span>}
                   </div>
                 )}
                 {newRules ? (
-                  <div className="grid grid-cols-[44px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
-                    <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>PH</span>
+                  <div className="grid grid-cols-[44px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 ">
+                    <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>PH</span>
                     <span className={phRow.shortfall > 0 ? "text-red-500 font-semibold" : phRow.left >= PH_MAX_HELD ? "text-amber-700 font-semibold" : "text-slate-600"}>
                       Automatic · {phRow.shortfall > 0 ? `${phRow.shortfall} over in ${MONTH_NAMES[planMonthIdx]}` : `${phRow.left} available in ${MONTH_NAMES[planMonthIdx]}`}{phRow.left >= PH_MAX_HELD ? ` (at the ${PH_MAX_HELD} max)` : ""}
                     </span>
                   </div>
                 ) : (
-                <div className="grid grid-cols-[44px_60px_60px_84px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 min-w-[380px]">
-                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.bg }}></span>PH</span>
+                <div className="grid grid-cols-[40px_60px_60px_64px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 ">
+                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>PH</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} title="Initial Allocation — the target staff plan against" />
                   <input type="number" value={phActualOf(m)} onChange={e => updatePhActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
-                  <span className={phOver ? "text-red-500 font-semibold" : "text-slate-500"} title="Approved or pending PH in months not yet locked">{phPlanned}</span>
+                  <span className={phOver ? "text-red-500 font-semibold" : "text-slate-600"} title="Approved or pending PH in months not yet locked">{phPlanned}</span>
                   <span className={phOver ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{phRemaining} left{phOver && <span className="ml-1 text-red-500 font-semibold">· over-plotted</span>}</span>
                 </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 text-xs mt-2">
-                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.bg }}></span>
-                <span className="text-slate-500 font-medium">CCL:</span>
+              <div className="flex items-center gap-1.5 text-xs mt-3">
+                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.line }}></span>
+                <span className="text-slate-600 font-medium">CCL:</span>
                 <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
-                <span className={cr === 0 ? "text-red-500 font-semibold" : "text-hunter-700 font-medium"}>{cr} {newRules ? `available in ${MONTH_NAMES[planMonthIdx]} (of ${m.cclBalance || 0} a year)` : "left"}</span>
+                {(m.cclBalance || 0) > 0 ? <span className="text-slate-700 font-medium">{cr} {newRules ? `available in ${MONTH_NAMES[planMonthIdx]} (of ${m.cclBalance || 0} a year)` : "left"}</span> : <span className="text-slate-600">days a year. Leave at 0 if not eligible.</span>}
               </div>
               <div className="flex items-center gap-1.5 text-xs mt-2 flex-wrap">
-                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.bg }}></span>
-                <span className="text-slate-500 font-medium" title="Govt-Paid Parental Leave — leave at 0 for anyone not entitled">GPL:</span>
+                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.line }}></span>
+                <span className="text-slate-600 font-medium" title="Govt-Paid Parental Leave — leave at 0 for anyone not entitled">GPL:</span>
                 <input type="number" min="0" value={m.gplBalance || 0} onChange={e => updateGpl(m.id, { gplBalance: Math.max(0, Number(e.target.value) || 0) })} className={inp} />
                 {hasGpl(m) && <>
-                  <span className="text-slate-500">from</span>
+                  <span className="text-slate-600">from</span>
                   <input type="date" value={m.gplStart || ""} onChange={e => updateGpl(m.id, { gplStart: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
-                  <span className="text-slate-500">to</span>
+                  <span className="text-slate-600">to</span>
                   <input type="date" value={m.gplEnd || ""} onChange={e => updateGpl(m.id, { gplEnd: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
                   <span className="text-hunter-700 font-medium">{Math.max(m.gplBalance - gplTaken(requests, m.id), 0)} left</span>
                 </>}
               </div>
+              </div>}
             </div>
           );
         })}
-        {members.length === 0 && <div className="text-sm text-slate-400 text-center py-3">No team members yet.</div>}
+        {members.length === 0 && <div className="text-sm text-slate-600 text-center py-3">No team members yet.</div>}
       </div>
       <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
         <input value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === "Enter" && addMember()} placeholder="New team member name" maxLength={60} className="flex-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
-        <div className="flex items-center gap-1"><span className="text-xs text-slate-500">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-sm px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
-        <button onClick={addMember} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Plus size={14} />Add</button>
+        <div className="flex items-center gap-1"><span className="text-xs text-slate-600">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-sm px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
+        <button onClick={addMember} className="btn btn-primary"><Plus size={14} />Add</button>
       </div>
       {newRules ? (
-        <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-400">
+        <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600">
           AL: everyone is entitled to {DEFAULT_AL_ENTITLEMENT} days in {currentYear} unless you change it above, and should have used {Math.round(AL_H1_TARGET * 100)}% by 30 June.
           PH: earned automatically, one per public holiday labelled on the calendar (Calendar Labels starting "PH"). Each can be used from the 1st of its month and carries forward until used; nobody holds more than {PH_MAX_HELD} — a holiday earned at {PH_MAX_HELD} is lost.
           CCL: the yearly number above is earned through the year (6 days = 1 every two months, from Jan) and carries forward until used; it can't be taken in advance.
         </p>
       ) : (
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-xs text-slate-400 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added.</p>
+        <p className="text-xs text-slate-600 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added.</p>
         <ConfirmButton
           label="Reset all PH to 11"
           confirmLabel="Yes, reset all"
-          className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-600 hover:bg-hunter-50 whitespace-nowrap"
+          className="btn btn-secondary btn-sm"
           onConfirm={() => updateMembers(ms => ms.map(m => ({ ...m, phBalance: 11 })))}
         />
       </div>
@@ -2189,16 +2042,16 @@ function LabelsPanel({ labels, updateLabels }) {
   const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><Tag size={16} className="text-hunter-600" />Calendar Labels</div>
-      <p className="text-xs text-slate-400 mb-3">Labels starting with the word <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar, and from {RULES_FROM_YEAR} each one gives everyone a PH day. All other labels are Event labels.</p>
+      <div className="panel-title mb-1">Calendar Labels</div>
+      <p className="text-xs text-slate-600 mb-3">Labels starting with the word <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar, and from {RULES_FROM_YEAR} each one gives everyone a PH day. All other labels are Event labels.</p>
       <div className="flex flex-wrap items-end gap-2 mb-3">
-        <div><label className="text-xs font-medium text-slate-500">Date</label><input type="date" value={labelDate} onChange={e => setLabelDate(e.target.value)} className={cls} /></div>
+        <div><label className="text-xs font-medium text-slate-600">Date</label><input type="date" value={labelDate} onChange={e => setLabelDate(e.target.value)} className={cls} /></div>
         <div className="flex-1 min-w-[160px]">
-          <label className="text-xs font-medium text-slate-500">Label text</label>
+          <label className="text-xs font-medium text-slate-600">Label text</label>
           <input value={labelText} onChange={e => setLabelText(e.target.value)} placeholder='e.g. "PH - Christmas Day" or "Stocktake"' className={cls} />
           {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 font-medium" style={{ backgroundColor: getLabelColor(labelText), color: getLabelInk(labelText) }}>{isph ? "Public Holiday label" : "Event label"}</div>}
         </div>
-        <button onClick={addLabel} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Plus size={14} />Add</button>
+        <button onClick={addLabel} className="btn btn-primary"><Plus size={14} />Add</button>
       </div>
       <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
         {[...labels].sort((a, b) => a.date.localeCompare(b.date)).map(l => (
@@ -2209,10 +2062,10 @@ function LabelsPanel({ labels, updateLabels }) {
               <span className="text-slate-700 truncate">{l.text}</span>
               {isPHLabel(l.text) && <span className="text-xs text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-full px-1.5 py-0.5 shrink-0">PH</span>}
             </span>
-            <button onClick={() => removeLabel(l.id)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
+            <button onClick={() => removeLabel(l.id)} className="btn btn-danger btn-sm">Remove</button>
           </div>
         ))}
-        {labels.length === 0 && <div className="text-sm text-slate-400 text-center py-3">No labels added yet.</div>}
+        {labels.length === 0 && <div className="text-sm text-slate-600 text-center py-3">No labels added yet.</div>}
       </div>
     </div>
   );
@@ -2231,13 +2084,13 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
   }
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Lock size={16} className="text-hunter-600" />Locked Dates</div>
-      <p className="text-xs text-slate-400 mb-3">Lock specific dates to prevent leave requests. Locked dates appear greyed out on the calendar.</p>
+      <div className="panel-title mb-3">Locked Dates</div>
+      <p className="text-xs text-slate-600 mb-3">Lock specific dates to prevent leave requests. Locked dates appear greyed out on the calendar.</p>
       <div className="flex flex-wrap items-end gap-2 mb-3">
-        <div><label className="text-xs font-medium text-slate-500">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
-        <div><label className="text-xs font-medium text-slate-500">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
-        <div className="flex-1 min-w-[140px]"><label className="text-xs font-medium text-slate-500">Reason (optional)</label><input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Year-end sale period" className={cls} /></div>
-        <button onClick={addRange} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-2 text-sm font-semibold flex items-center gap-1 min-h-[44px]"><Lock size={14} />Lock</button>
+        <div><label className="text-xs font-medium text-slate-600">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
+        <div><label className="text-xs font-medium text-slate-600">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
+        <div className="flex-1 min-w-[140px]"><label className="text-xs font-medium text-slate-600">Reason (optional)</label><input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Year-end sale period" className={cls} /></div>
+        <button onClick={addRange} className="btn btn-primary"><Lock size={14} />Lock</button>
       </div>
       {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2 mb-3">{error}</div>}
       <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
@@ -2245,14 +2098,14 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
           const count = dateRangeArr(r.start, r.end).length;
           return (
             <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
-              <span className="text-slate-600 whitespace-nowrap flex items-center gap-1"><Lock size={12} className="text-slate-400" />{r.start === r.end ? fmtDate(r.start) : `${fmtDate(r.start)} → ${fmtDate(r.end)}`}</span>
-              <span className="text-xs text-slate-400">{count} day{count !== 1 ? "s" : ""}</span>
+              <span className="text-slate-600 whitespace-nowrap flex items-center gap-1"><Lock size={12} className="text-slate-600" />{r.start === r.end ? fmtDate(r.start) : `${fmtDate(r.start)} → ${fmtDate(r.end)}`}</span>
+              <span className="text-xs text-slate-600">{count} day{count !== 1 ? "s" : ""}</span>
               {r.label && <span className="text-slate-700 flex-1 truncate">{r.label}</span>}
-              <button onClick={() => updateLockedRanges(rs => rs.filter(x => x.id !== r.id))} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
+              <button onClick={() => updateLockedRanges(rs => rs.filter(x => x.id !== r.id))} className="btn btn-danger btn-sm">Remove</button>
             </div>
           );
         })}
-        {lockedRanges.length === 0 && <div className="text-sm text-slate-400 text-center py-3">No manually locked dates.</div>}
+        {lockedRanges.length === 0 && <div className="text-sm text-slate-600 text-center py-3">No manually locked dates.</div>}
       </div>
     </div>
   );
@@ -2264,7 +2117,7 @@ function SettingsPanel({ settings, updateSettings }) {
   const cls = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><SettingsIcon size={16} className="text-hunter-600" />Settings</div>
+      <div className="panel-title mb-3">Settings</div>
       <div className="flex items-center gap-3 mb-4">
         <label className="text-sm text-slate-600">Daily leave limit (staff on leave per day, pending or approved, A/C shifts not counted). Once reached, the day greys out and takes no more requests:</label>
         <input type="number" min="1" value={settings.maxSlotsPerDay} onChange={e => updateSettings({ maxSlotsPerDay: Math.max(1, Number(e.target.value) || 1) })} className={`${cls} w-20`} />
@@ -2272,9 +2125,9 @@ function SettingsPanel({ settings, updateSettings }) {
       <div className="flex items-center gap-2 flex-wrap">
         <label className="text-sm text-slate-600">Change manager password:</label>
         <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="New password" className={`${cls} flex-1 min-w-[140px]`} />
-        <button onClick={() => { if (pw.trim()) { updateSettings({ managerPassword: pw.trim() }); setPw(""); } }} className="bg-slate-600 hover:bg-slate-700 text-white rounded-sm px-3 py-1.5 min-h-[36px] text-sm font-medium">Update</button>
+        <button onClick={() => { if (pw.trim()) { updateSettings({ managerPassword: pw.trim() }); setPw(""); } }} className="btn btn-primary">Update</button>
       </div>
-      <p className="text-xs text-slate-400 mt-4">Auto-lock: months lock from the {LOCK_DAY}th of the prior month. Report: next month due by the {REPORT_DAY}th. Use Locked Dates tab for specific date blocking.</p>
+      <p className="text-xs text-slate-600 mt-4">Auto-lock: months lock from the {LOCK_DAY}th of the prior month. Report: next month due by the {REPORT_DAY}th. Use Locked Dates tab for specific date blocking.</p>
     </div>
   );
 }
@@ -2304,32 +2157,32 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
 
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-hunter-600" />All Staff Leave History</div>
-      <div className="text-xs text-slate-400 mb-3">Every request across the team, sorted by leave date (most recent first).</div>
+      <div className="panel-title mb-1">All Staff Leave History</div>
+      <div className="text-xs text-slate-600 mb-3">Every request across the team, sorted by leave date (most recent first).</div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))} className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] bg-white focus:outline-none focus:ring-2 focus:ring-hunter-200">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
         <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
         <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
         {LEAVE_KEYS.filter(k => typeCounts[k]).map(k => (
-          <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={{ backgroundColor: LEAVE_TYPES[k].bg, color: LEAVE_TYPES[k].ink }}>{k} ({typeCounts[k]})</button>
+          <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={typeStyle(k)}>{k} ({typeCounts[k]})</button>
         ))}
       </div>
       <div className="space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar">
-        {rows.length === 0 && <div className="text-sm text-slate-400 text-center py-6">No records match.</div>}
+        {rows.length === 0 && <div className="text-sm text-slate-600 text-center py-6">No records match.</div>}
         {rows.map(r => {
           const m = members.find(mm => mm.id === r.memberId);
           return (
             <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition flex-wrap">
               <span className="text-sm font-medium text-slate-700 whitespace-nowrap w-24 shrink-0 truncate">{m ? m.name : "Unknown"}</span>
-              <span className="text-slate-500 whitespace-nowrap w-16 shrink-0">{fmtDate(r.date)}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full border font-medium shrink-0" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
+              <span className="text-slate-600 whitespace-nowrap w-16 shrink-0">{fmtDate(r.date)}</span>
+              <TypeChip type={r.type} />
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" title="Pending" />}
-              {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
-              {r.approvedAt && <span className="text-[10px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
-              {r.reason && <span className="text-xs text-slate-400 truncate flex-1 min-w-[60px]">{r.reason}</span>}
-              <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>
-              <span className="ml-auto" />{r.status !== "rejected" && <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0"><Pencil size={12} />Edit</button>}
-              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => { updateRequests(rs => rs.filter(x => x.id !== r.id)); showToast("Leave request deleted", () => updateRequests(rs => rs.some(x => x.id === r.id) ? rs : [...rs, r])); }} />
+              {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-500 uppercase shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
+              {r.approvedAt && <span className="text-[11px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
+              {r.reason && <span className="text-xs text-slate-600 truncate flex-1 min-w-[60px]">{r.reason}</span>}
+              <span className="text-[11px] text-slate-600 whitespace-nowrap shrink-0">{r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>
+              <span className="ml-auto" />{r.status !== "rejected" && <button onClick={() => setEditingRequest(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
+              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="btn btn-danger btn-sm" onConfirm={() => { updateRequests(rs => rs.filter(x => x.id !== r.id)); showToast("Leave request deleted", () => updateRequests(rs => rs.some(x => x.id === r.id) ? rs : [...rs, r])); }} />
             </div>
           );
         })}

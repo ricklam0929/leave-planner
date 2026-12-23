@@ -44,8 +44,8 @@ export default function RuleBook({ settings, rules, onClose }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[65] animate-overlay" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rulebook-title" className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-[88vh] flex flex-col animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <h2 id="rulebook-title" className="font-semibold text-slate-800 flex items-center gap-2 tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><BookOpen size={18} className="text-hunter-600" />Leave Rule Book</h2>
-          <button autoFocus aria-label="Close rule book" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-400" /></button>
+          <h2 id="rulebook-title" className="font-semibold text-slate-800 flex items-center gap-2 tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}><BookOpen size={18} className="text-hunter-600" />Leave Rule Book</h2>
+          <button autoFocus aria-label="Close rule book" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
         </div>
         <div className="overflow-y-auto custom-scrollbar px-4 pb-5">
           {sections(settings, rules).map(sec => (

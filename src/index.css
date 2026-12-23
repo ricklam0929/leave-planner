@@ -2,14 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Typo Grotesk Bold (display font, headings/titles/buttons) -- self-hosted,
-   demo-license .otf, file in /public/fonts. */
-@font-face {
-  font-family: 'Typo Grotesk';
-  src: url('/fonts/TypoGrotesk-Bold.otf') format('opentype');
-  font-weight: 400 700;
-  font-display: swap;
+@layer components {
+  /* Every button is one of these. 44px by default, 36px (btn-sm) inside rows. */
+  .btn { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-4 py-2 min-h-[44px] text-sm font-semibold transition-[background-color,border-color,transform] active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100; }
+  .btn-sm { @apply min-h-[36px] px-3 py-1.5 text-[13px]; }
+  .btn-primary { @apply border-hunter-700 bg-hunter-700 text-white hover:bg-hunter-600 disabled:border-slate-200 disabled:bg-slate-200 disabled:text-slate-600; }
+  .btn-secondary { @apply border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:border-slate-200 disabled:text-slate-400; }
+  .btn-danger { @apply border-red-200 bg-white text-red-700 hover:bg-red-50; }
+  .btn-alert { @apply border-red-600 bg-red-600 text-white hover:bg-red-700; }
+  .btn-link { @apply inline-flex items-center gap-1 min-h-[36px] text-[13px] font-medium text-hunter-500 underline-offset-2 hover:underline; }
+  .panel-title { @apply text-lg font-semibold text-slate-900; }
+  .display { font-family: Jost, sans-serif; }
 }
+
+/* One look for every select: our own arrow, never the browser's grey box. */
+select {
+  appearance: none;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23475569' stroke-width='1.6'%3E%3Cpath d='M2 4.5l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
+  padding-right: 28px !important;
+}
+input::placeholder, textarea::placeholder { color: #64748b; }
 
 html {
   scroll-behavior: smooth;
