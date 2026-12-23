@@ -5,9 +5,10 @@ import {
   Plus, X, Users, FileXls as FileSpreadsheet, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
   PencilSimple as Pencil, Trash as Trash2, Key, DownloadSimple as Download, Warning as AlertTriangle,
   ShieldWarning as ShieldAlert, LockOpen as Unlock, Clock, CheckCircle as CheckCircle2, SignOut as LogOut,
-  ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass, CaretUp as ChevronUp,
+  ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass, CaretUp as ChevronUp, BookOpen,
 } from "@phosphor-icons/react";
-import { loadTable, saveTable, loadSettings, saveSettings } from "./supabaseClient";
+import { loadTable, saveChanges, discardChanges, loadSettings, saveSettings } from "./supabaseClient";
+import RuleBook from "./RuleBook";
 
 // Custom icons (not in @phosphor-icons/react as imported, or a specific
 // variant of one that is) -- same size/className API as the package icons
@@ -148,7 +149,8 @@ function firstUnlockedMonth() {
 }
 function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (isNaN(d.getTime())) return iso; return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0,3)}`; }
-function isPHLabel(text) { return typeof text === "string" && text.trim().toUpperCase().startsWith("PH"); }
+// "PH", "PH - Christmas Day", "PH: Labour Day" -- but not "Photoshoot".
+function isPHLabel(text) { return typeof text === "string" && /^\s*PH(?![A-Za-z])/i.test(text); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
 function getLabelInk(text) { return isPHLabel(text) ? "#2B2000" : "#fff"; }
 function getLabelBg(text) { return isPHLabel(text) ? "rgba(232,177,77,0.1)" : "rgba(124,58,237,0.08)"; }
@@ -211,6 +213,16 @@ function usesNewRules(year) { return year >= RULES_FROM_YEAR; }
 function alEntitlementOf(m, year) { return usesNewRules(year) ? Number(m.alEntitlements?.[year] ?? DEFAULT_AL_ENTITLEMENT) || 0 : Number(m.alBalance) || 0; }
 // Manager's running "Actual" balance; falls back to the entitlement until set.
 function alActualOf(m, year) { return usesNewRules(year) ? Number(m.alActuals?.[year] ?? alEntitlementOf(m, year)) || 0 : Number(m.alActual ?? m.alBalance) || 0; }
+// AL still open to book. From 2027 every AL day of the year counts, including
+// days in months that have since locked, so nobody can go past their
+// entitlement just because "Actual" wasn't lowered by hand. A lower "Actual"
+// still limits further, and a higher one (extra days granted) raises the total.
+function alLeftOf(requests, m, year) {
+  const actual = alActualOf(m, year);
+  const left = actual - plannedAheadCount(requests, m.id, "AL", year);
+  if (!usesNewRules(year)) return left;
+  return Math.min(left, Math.max(alEntitlementOf(m, year), actual) - memberYearRequests(requests, m.id, "AL", year).length);
+}
 function memberYearRequests(requests, memberId, type, year) {
   return requests.filter(r => r.memberId === memberId && r.type === type && r.status !== "rejected" && r.date.startsWith(`${year}-`));
 }
@@ -294,14 +306,76 @@ function keyholderClashError(requests, members, member, entries) {
   }
   return null;
 }
-// Checks for changing an existing request's type.
-function editRequestError(requests, labels, members, updated) {
+// Short-stretch rule: 3 or 4 days in a row can hold at most 2 OFF; the rest
+// must be another type. Checked on the request itself and on the unbroken
+// stretch it joins, so splitting it into two requests doesn't get round it.
+const SHORT_STRETCH = [3, 4];
+const SHORT_STRETCH_MAX_OFF = 2;
+function shortStretchError(requests, member, entries) {
+  if (!entries.some(e => e.type === "OFF")) return null;
+  const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
+  entries.forEach(e => types.set(e.date, e.type));
+  const dates = entries.map(e => e.date).sort();
+  let from = dates[0], to = dates[dates.length - 1];
+  const stretches = [dateRangeArr(from, to)];
+  while (types.has(addDaysStr(from, -1))) from = addDaysStr(from, -1);
+  while (types.has(addDaysStr(to, 1))) to = addDaysStr(to, 1);
+  stretches.push(dateRangeArr(from, to));
+  for (const days of stretches) {
+    const off = days.filter(d => types.get(d) === "OFF").length;
+    if (SHORT_STRETCH.includes(days.length) && off > SHORT_STRETCH_MAX_OFF) return `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}: ${days.length} days in a row with ${off} OFF. For 3 or 4 days, only ${SHORT_STRETCH_MAX_OFF} can be OFF. Please change the rest to another leave type.`;
+  }
+  return null;
+}
+// Public holidays can only be booked as PH or a working shift.
+function phDayTypeOk(labels, dateStr, type) {
+  return type === "PH" || SHIFT_CODES.includes(type) || !(labels || []).some(l => l.date === dateStr && isPHLabel(l.text));
+}
+function phDayError(labels, entries) {
+  const bad = entries.find(e => !phDayTypeOk(labels, e.date, e.type));
+  return bad ? `${fmtDate(bad.date)} is a public holiday, so it can only be PH or a working shift (A/C).` : null;
+}
+function listDates(dates) { return `${dates.slice(0, 3).map(fmtDate).join(", ")}${dates.length > 3 ? ` and ${dates.length - 3} more` : ""}`; }
+// Daily limit: once that many people have leave on a date (pending or
+// approved; working shifts don't count) it takes no more.
+function dayFullError(requests, settings, entries) {
+  const max = settings.maxSlotsPerDay;
+  const full = entries.filter(e => !SHIFT_CODES.includes(e.type) && requests.filter(r => r.date === e.date && countsAsLeave(r)).length >= max).map(e => e.date);
+  return full.length ? `Already ${max} people on leave on: ${listDates(full)}. That day is full — no more requests.` : null;
+}
+// Two leave days (shifts excluded) exactly 2 days apart with nothing recorded
+// for the day in between: that lone unaccounted day is what's being flagged.
+function dayGapError(requests, member, entries) {
+  const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
+  entries.forEach(e => types.set(e.date, e.type));
+  const isLeave = d => types.has(d) && !SHIFT_CODES.includes(types.get(d));
+  const gaps = entries.filter(e => !SHIFT_CODES.includes(e.type) && [-1, 1].some(k => isLeave(addDaysStr(e.date, 2 * k)) && !types.has(addDaysStr(e.date, k)))).map(e => e.date);
+  return gaps.length ? `Leaves a one-day gap for this member on: ${listDates(gaps)}. Request the gap day too, or mark it as a working shift (A/C).` : null;
+}
+// Checks for changing an existing request's type: the same rules as a new
+// request. Day-full and gap only apply when a working shift becomes leave.
+function editRequestError({ requests, labels, members, settings }, updated) {
   const member = members.find(m => m.id === updated.memberId);
-  if (!member) return null;
+  const original = requests.find(r => r.id === updated.id);
+  if (!member || !original) return "This request no longer exists. Please close and check the calendar.";
+  if (original.status === "rejected") return "This request was rejected. Please make a new request instead.";
   const others = requests.filter(r => r.id !== updated.id);
   const entries = [{ date: updated.date, type: updated.type }];
-  return leaveBalanceError(others, labels, member, entries) || sevenDayRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
+  const becomesLeave = SHIFT_CODES.includes(original.type) && !SHIFT_CODES.includes(updated.type);
+  return phDayError(labels, entries)
+    || (becomesLeave ? dayFullError(others, settings, entries) || dayGapError(others, member, entries) : null)
+    || leaveBalanceError(others, labels, member, entries) || shortStretchError(others, member, entries)
+    || sevenDayRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
 }
+// Status after an edit: staff switching a day to RO need the manager's OK;
+// switching a pending RO to another type drops that hold.
+function settleEdit(original, updated, managerAuthed) {
+  if (!managerAuthed && updated.type === "RO" && original.type !== "RO") return { ...updated, status: "pending", pendingReason: "ro" };
+  if (updated.type !== "RO" && updated.status === "pending" && updated.pendingReason === "ro") return { ...updated, status: "approved", pendingReason: undefined };
+  return updated;
+}
+// One-time code the manager hands to a staff member, who then picks their own.
+function starterCode() { return String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)); }
 // Error message if `entries` ({date, type}) would use more AL, PH or CCL than
 // `member` has, else null. Balances are per year of the entry; pending
 // requests count as used. `requests` must not already contain the entries.
@@ -325,7 +399,7 @@ function leaveBalanceError(requests, labels, member, entries) {
     const used = t => memberYearRequests(requests, member.id, t, y).length;
     const check = (t, left) => (want(t) > left ? `Not enough ${t} for ${y}: ${days(Math.max(left, 0))} left, ${want(t)} requested.` : null);
     const err = usesNewRules(y)
-      ? check("AL", alActualOf(member, y) - plannedAheadCount(requests, member.id, "AL", y))
+      ? check("AL", alLeftOf(requests, member, y))
       : check("CCL", (Number(member.cclBalance) || 0) - used("CCL")) || check("AL", (Number(member.alBalance) || 0) - used("AL")) || check("PH", (Number(member.phBalance) || 0) - used("PH"));
     if (err) return err;
     if (usesNewRules(y)) {
@@ -403,15 +477,23 @@ function useEscape(onClose) {
   }, [onClose]);
 }
 
+// Used only when the database loads fine but holds no password yet; the
+// Manager page then asks for a new one until it's changed.
+const FIRST_LOGIN_PASSWORD = "manager123";
+function managerPasswordOf(settings) { return settings.managerPassword || FIRST_LOGIN_PASSWORD; }
+const REFRESH_MS = 60000;
+const OFFLINE_ERROR = "Couldn't check the latest calendar. Please check your connection and try again.";
+
 // ===================== Main App =====================
 export default function App() {
   const [members, setMembers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [labels, setLabels] = useState([]);
   const [lockedRanges, setLockedRanges] = useState([]);
-  const [settings, setSettings] = useState({ maxSlotsPerDay: 3, managerPassword: "manager123" });
+  const [settings, setSettings] = useState({ maxSlotsPerDay: 3 });
   const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [view, setView] = useState("calendar");
   const [baseMonth, setBaseMonth] = useState(firstUnlockedMonth());
   const [selectedDay, setSelectedDay] = useState(null);
@@ -455,32 +537,78 @@ export default function App() {
     return () => { window.removeEventListener("scroll", onScroll); clearTimeout(fabScrollTimer.current); };
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        try {
-          const loadedMembers = await loadTable("leave_members");
-          const needsBackfill = loadedMembers.some(m => m.order == null);
-          const sorted = [...loadedMembers].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-          const withOrder = needsBackfill ? sorted.map((m, i) => ({ ...m, order: i })) : sorted;
-          setMembers(withOrder);
-          if (needsBackfill) saveTable("leave_members", withOrder).catch(() => {});
-        } catch (e) { console.error(e); }
-        try { setRequests(await loadTable("leave_requests")); } catch (e) { console.error(e); }
-        try { setLabels(await loadTable("leave_labels")); } catch (e) { console.error(e); }
-        try { setLockedRanges(await loadTable("leave_locked_ranges")); } catch (e) { console.error(e); }
-        try { const s = await loadSettings(); if (s) setSettings(p => ({ ...p, ...s })); } catch (e) { console.error(e); }
-      } catch (e) { setLoadError("Could not load saved data."); }
-      setLoaded(true);
-    })();
+  // Always the newest data on this device. Every change is applied to this
+  // rather than to whatever a screen rendered earlier, so two quick actions
+  // (or an action and a background refresh) can't overwrite each other.
+  const dataRef = useRef({ members: [], requests: [], labels: [], lockedRanges: [], settings: { maxSlotsPerDay: 3 } });
+  function put(key, setter, value) { dataRef.current = { ...dataRef.current, [key]: value }; setter(value); }
+
+  // Fetch the latest from the database. Returns it, or null if that failed.
+  const refresh = useCallback(async () => {
+    const byOrder = rows => [...rows].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const take = (key, setter, map = x => x) => rows => { const v = map(rows); if (!same(v, dataRef.current[key])) put(key, setter, v); };
+    const results = await Promise.allSettled([
+      loadTable("leave_members").then(take("members", setMembers, byOrder)),
+      loadTable("leave_requests").then(take("requests", setRequests)),
+      loadTable("leave_labels").then(take("labels", setLabels)),
+      loadTable("leave_locked_ranges").then(take("lockedRanges", setLockedRanges)),
+      loadSettings().then(take("settings", setSettings, v => ({ maxSlotsPerDay: 3, ...v }))),
+    ]);
+    const failed = results.filter(r => r.status === "rejected");
+    failed.forEach(r => console.error(r.reason));
+    return failed.length ? null : dataRef.current;
   }, []);
 
-  function saveFail(e) { console.error(e); showToast("Couldn't save — check your connection and try again."); }
-  function updateMembers(next) { setMembers(next); saveTable("leave_members", next).catch(saveFail); }
-  function updateRequests(next) { setRequests(next); saveTable("leave_requests", next).catch(saveFail); }
-  function updateLabels(next) { setLabels(next); saveTable("leave_labels", next).catch(saveFail); }
-  function updateLockedRanges(next) { setLockedRanges(next); saveTable("leave_locked_ranges", next).catch(saveFail); }
-  function updateSettings(next) { setSettings(next); saveSettings(next).catch(saveFail); }
+  // Keep an open screen up to date: every minute, and on coming back to it.
+  useEffect(() => {
+    if (!loaded) return;
+    const tick = () => { if (document.visibilityState === "visible") refresh(); };
+    const timer = setInterval(tick, REFRESH_MS);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("online", tick);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); window.removeEventListener("online", tick); };
+  }, [loaded, refresh]);
+
+  // Each updater takes a function (latest list => new list) and resolves to
+  // whether the change reached the database.
+  function saveFail(e) { console.error(e); showToast("Couldn't save yet — check your connection. It will retry by itself."); return false; }
+  function change(key, table, setter, fn) {
+    const before = dataRef.current[key];
+    const after = fn(before);
+    put(key, setter, after);
+    return saveChanges(table, before, after).then(() => true, saveFail);
+  }
+  function updateMembers(fn) { return change("members", "leave_members", setMembers, fn); }
+  function updateRequests(fn) { return change("requests", "leave_requests", setRequests, fn); }
+  function updateLabels(fn) { return change("labels", "leave_labels", setLabels, fn); }
+  function updateLockedRanges(fn) { return change("lockedRanges", "leave_locked_ranges", setLockedRanges, fn); }
+  function updateSettings(patch) {
+    const next = { ...dataRef.current.settings, ...patch };
+    put("settings", setSettings, next);
+    saveSettings(next).catch(e => { console.error(e); showToast("Couldn't save the setting — check your connection and try again."); });
+  }
+  // Save a new booking. If it can't be saved it is taken back, so nobody is
+  // told a day is theirs when it isn't.
+  async function addBooking(entries) {
+    const ids = new Set(entries.map(e => e.id));
+    if (!await updateRequests(rs => [...rs, ...entries])) {
+      discardChanges("leave_requests", ids);
+      put("requests", setRequests, dataRef.current.requests.filter(r => !ids.has(r.id)));
+      return false;
+    }
+    setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted");
+    return true;
+  }
+
+  async function firstLoad() {
+    const data = await refresh();
+    if (!data) { setLoadError(true); return; }
+    setLoadError(false);
+    if (data.members.some(m => m.order == null)) updateMembers(ms => ms.map((m, i) => ({ ...m, order: i })));
+    setLoaded(true);
+  }
+  useEffect(() => { firstLoad(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentYear = new Date().getFullYear();
   // The year staff are planning: the first month still open for requests
@@ -513,7 +641,7 @@ export default function App() {
 
   const pendingApprovals = requests.filter(r => r.status === "pending").length;
   const totalAlerts = pendingApprovals;
-  const anyModalOpen = selectedDay || showRequestModal || showWhoAmI;
+  const anyModalOpen = selectedDay || showRequestModal || showWhoAmI || showRules;
 
   const onDayClick = useCallback(d => setSelectedDay(d), []);
   const meMember = me ? members.find(m => m.id === me) : null;
@@ -558,7 +686,14 @@ export default function App() {
             </div>
           </div>
         </header>
-        <CalendarSkeleton />
+        {loadError ? (
+          <div role="alert" className="bg-white rounded-sm border border-slate-200 shadow-sm p-8 text-center">
+            <CloudWarningIcon size={24} className="mx-auto mb-2 text-red-500" />
+            <div className="font-semibold text-slate-800">Couldn't load the leave calendar</div>
+            <p className="text-sm text-slate-500 mt-1 mb-4">Nothing is lost. Check your connection and try again.</p>
+            <button onClick={() => { setLoadError(false); firstLoad(); }} className="bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-4 py-2 min-h-[44px] text-sm font-semibold">Try again</button>
+          </div>
+        ) : <CalendarSkeleton />}
       </div>
     </div>
   );
@@ -566,7 +701,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:text-hunter-900 focus:rounded-sm focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">Skip to content</a>
-      {loadError && <div role="alert" className="mb-3 text-sm text-hunter-700 bg-hunter-50 border border-hunter-200 rounded-sm p-2 max-w-6xl mx-auto">{loadError}</div>}
       <div className="max-w-6xl mx-auto">
         <header className="bg-hunter-900 rounded-sm p-4 sm:p-5 mb-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
@@ -583,18 +717,20 @@ export default function App() {
                 <TelegramLogoIcon size={15} /> Manager
                 {totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
               </button>
+              <button onClick={() => setShowRules(true)} aria-haspopup="dialog" className="flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-xs font-medium tracking-normal uppercase transition-[background-color,color,transform] active:scale-95 text-hunter-300 hover:text-white hover:bg-white/10" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><BookOpen size={15} /> Rules</button>
             </nav>
           </div>
         </header>
 
         <main id="main-content">
           {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} planYear={planYear} /></div>}
-          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} currentYear={currentYear} planYear={planYear} pendingApprovals={pendingApprovals} showToast={showToast} /></div>}
+          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} planYear={planYear} pendingApprovals={pendingApprovals} refresh={refresh} showToast={showToast} /></div>}
         </main>
       </div>
 
-      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} showToast={showToast} />}
-      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} onSubmit={newEntries => { updateRequests([...requests, ...newEntries]); setShowRequestModal(false); setRequestDefaultDate(null); showToast("Leave request submitted"); }} defaultDate={requestDefaultDate} />}
+      {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} me={meMember} refresh={refresh} showToast={showToast} />}
+      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} refresh={refresh} onShowRules={() => setShowRules(true)} onSubmit={addBooking} defaultDate={requestDefaultDate} />}
+      {showRules && <RuleBook settings={settings} rules={{ LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, SHORT_STRETCH_MAX_OFF }} onClose={() => setShowRules(false)} />}
       {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
       {/* Mobile-only FAB; desktop uses the toolbar button. Fades out while
@@ -770,10 +906,10 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   const planMonthIdx = planMonth.year === currentYear ? planMonth.month : 0;
   const h2Members = useMemo(() => {
     return members.map(m => {
-    const alActual = alActualOf(m, currentYear);
     const alPlanned = plannedAheadCount(requests, m.id, "AL", currentYear);
+    const alToRequest = alLeftOf(requests, m, currentYear);
+    const alActual = alToRequest + alPlanned;
     const phPlanned = plannedAheadCount(requests, m.id, "PH", currentYear);
-    const alToRequest = alActual - alPlanned;
     // From 2027, PH comes from the earned-credit ledger: what's still
     // available in the first open month after anything planned there.
     let phToRequest, phAtCap = false;
@@ -1086,7 +1222,7 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4">
-          <p className="text-xs text-slate-500 mb-3">Pick your name — leave requests on this device will be made as you. Names with a lock need their passcode.</p>
+          <p className="text-xs text-slate-500 mb-3">Pick your name — leave requests on this device will be made as you. You'll need your passcode.</p>
           {members.length > 6 && (
             <div className="relative mb-2">
               <MagnifyingGlass size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1095,7 +1231,7 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
           )}
           <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
             {shown.map(m => (
-              <button key={m.id} onClick={() => m.passcode ? setVerifying(m) : onPick(m.id)}
+              <button key={m.id} onClick={() => setVerifying(m)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-sm border text-sm text-left transition ${m.id === current ? "border-hunter-400 bg-hunter-50 font-semibold text-hunter-800" : "border-slate-100 text-slate-700 hover:border-hunter-200 hover:bg-hunter-50/40"}`}>
                 <span className="flex items-center gap-1.5">{m.name}{m.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
                 {m.passcode ? <Lock size={12} className="text-slate-400" /> : <span className="text-[10px] text-slate-400">no code yet</span>}
@@ -1107,20 +1243,20 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
           <button onClick={onClose} className="w-full text-xs text-slate-400 mt-3">Skip for now</button>
         </div>
       </div>
-      {verifying && <div onClick={e => e.stopPropagation()}><PasscodeModal member={verifying} members={members} updateMembers={updateMembers} onClose={() => setVerifying(null)} onVerified={() => { onPick(verifying.id); setVerifying(null); }} /></div>}
+      {verifying && <div onClick={e => e.stopPropagation()}><PasscodeModal member={verifying} updateMembers={updateMembers} onClose={() => setVerifying(null)} onVerified={() => { onPick(verifying.id); setVerifying(null); }} /></div>}
     </div>
   );
 }
 
 // ===================== Passcode Modal =====================
-function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) {
-  const [mode, setMode] = useState(member.passcode ? "verify" : "setup");
+function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
+  const [mode, setMode] = useState(member.passcode ? "verify" : "none");
   useEscape(onClose);
   const [current, setCurrent] = useState(""); const [pass1, setPass1] = useState(""); const [pass2, setPass2] = useState(""); const [error, setError] = useState("");
   const valid = v => /^\d{4,8}$/.test(v);
-  function save(c) { updateMembers(members.map(m => m.id === member.id ? { ...m, passcode: c } : m)); }
-  function handleVerify() { if (current === member.passcode) { setError(""); onVerified(); } else setError("Incorrect passcode."); }
-  function handleSetup() { if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("Passcodes do not match."); return; } save(pass1); onVerified(); }
+  function save(c) { updateMembers(ms => ms.map(m => m.id === member.id ? { ...m, passcode: c, mustChangeCode: false } : m)); }
+  function handleVerify() { if (current === member.passcode) { setError(""); if (member.mustChangeCode) setMode("setup"); else onVerified(); } else setError("Incorrect passcode."); }
+  function handleSetup() { if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("Passcodes do not match."); return; } if (pass1 === member.passcode) { setError("Please choose a different code from the starter code."); return; } save(pass1); onVerified(); }
   function handleChange() { if (current !== member.passcode) { setError("Current passcode incorrect."); return; } if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("New passcode and confirmation don't match."); return; } save(pass1); onVerified(); }
   const inp = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
@@ -1131,16 +1267,20 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-400" /></button>
         </div>
         <div className="p-4 space-y-3">
+          {mode === "none" && <>
+            <p className="text-sm text-slate-600">{member.name} doesn't have a passcode yet. Ask your manager for a starter code, then come back here.</p>
+            <button onClick={onClose} className="w-full border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-sm py-2 text-sm font-semibold">OK</button>
+          </>}
           {mode === "verify" && <>
-            <label className="text-xs font-medium text-slate-500">Enter your passcode</label>
+            <label className="text-xs font-medium text-slate-500">{member.mustChangeCode ? "Enter the starter code from your manager" : "Enter your passcode"}</label>
             <input type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
             <button onClick={handleVerify} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Unlock</button>
-            <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="w-full text-xs text-hunter-700">Change my passcode</button>
+            {!member.mustChangeCode && <button onClick={() => { setMode("change"); setError(""); setPass1(""); setPass2(""); }} className="w-full text-xs text-hunter-700">Change my passcode</button>}
             <p className="text-xs text-slate-400 text-center">Forgot it? Ask your manager to reset it in Team Members.</p>
           </>}
           {mode === "setup" && <>
-            <p className="text-xs text-slate-500">Create a 4–8 digit passcode for {member.name}. You'll need it to submit or edit this person's leave from now on.</p>
+            <p className="text-xs text-slate-500">Now choose your own 4–8 digit passcode, {member.name}. You'll need it to request or change your leave.</p>
             <label className="text-xs font-medium text-slate-500">New passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass1} onChange={e => setPass1(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             <label className="text-xs font-medium text-slate-500">Confirm</label>
@@ -1166,14 +1306,17 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers, members }) 
 }
 
 // ===================== Edit Request Modal =====================
-function EditRequestModal({ request, onSave, onClose, validate }) {
+function EditRequestModal({ request, member, labels, onSave, onClose, validate }) {
   const [type, setType] = useState(request.type);
   const [reason, setReason] = useState(request.reason || "");
   const [error, setError] = useState("");
   useEscape(onClose);
-  function save() {
+  const [busy, setBusy] = useState(false);
+  async function save() {
     const updated = { ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() };
-    const err = type !== request.type && validate ? validate(updated) : null;
+    setBusy(true);
+    const err = type !== request.type ? await validate(updated) : null;
+    setBusy(false);
     if (err) { setError(err); return; }
     onSave(updated);
   }
@@ -1186,11 +1329,11 @@ function EditRequestModal({ request, onSave, onClose, validate }) {
         </div>
         <div className="p-4 space-y-3">
           <div><label className="text-xs font-medium text-slate-500">Leave type</label>
-            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{LEAVE_KEYS.map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
+            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{leaveKeysFor(member).filter(k => k === request.type || phDayTypeOk(labels, request.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
           {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
-          <button onClick={save} className="w-full bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Save changes</button>
+          <button onClick={save} disabled={busy} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 text-white rounded-sm py-2 text-sm font-semibold">{busy ? "Checking…" : "Save changes"}</button>
         </div>
       </div>
     </div>
@@ -1198,7 +1341,7 @@ function EditRequestModal({ request, onSave, onClose, validate }) {
 }
 
 // ===================== Day Modal =====================
-function DayModal({ dateStr, requests, members, labels, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, onRequestLeave, managerAuthed, showToast }) {
+function DayModal({ dateStr, requests, members, labels, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, onRequestLeave, managerAuthed, me, refresh, showToast }) {
   const dayRequests = requests.filter(r => r.date === dateStr);
   const dayLabels = (labels || []).filter(l => l.date === dateStr);
   const slotsUsed = dayRequests.filter(countsAsLeave).length;
@@ -1214,15 +1357,16 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
   const [passcodeForDelete, setPasscodeForDelete] = useState(null);
   const [editingRequest, setEditingRequest] = useState(null);
   useEscape(onClose);
+  const isMine = r => me?.id === r.memberId;
+  const canSeeReason = r => managerAuthed || isMine(r);
   function handleSaveEdit(updated) {
-    // Staff switching a day to RO need the manager's OK; switching a pending
-    // RO to another type drops that hold (the balance check already ran).
-    let next = updated;
-    if (!managerAuthed && updated.type === "RO" && editingRequest.type !== "RO") next = { ...updated, status: "pending", pendingReason: "ro" };
-    else if (updated.type !== "RO" && updated.pendingReason === "ro") next = { ...updated, status: "approved", pendingReason: undefined };
-    updateRequests(allRequests.map(r => r.id === next.id ? next : r)); setEditingRequest(null);
+    const next = settleEdit(editingRequest, updated, managerAuthed);
+    updateRequests(rs => rs.map(r => r.id === next.id ? next : r)); setEditingRequest(null);
   }
-  function handleDeleteAfterPasscode(r) { updateRequests(allRequests.filter(x => x.id !== r.id)); setPasscodeForDelete(null); if (showToast) showToast("Leave request deleted"); }
+  function removeRequest(r) {
+    updateRequests(rs => rs.filter(x => x.id !== r.id));
+    showToast("Leave request deleted", () => updateRequests(rs => rs.some(x => x.id === r.id) ? rs : [...rs, r]));
+  }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
@@ -1267,29 +1411,29 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                         </div>
                       </button>
                       {pending && <div className="text-xs text-hunter-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
-                      {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason ? ` — "${r.rejectReason}"` : ""}</div>}
-                      {r.reason && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
+                      {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason && canSeeReason(r) ? ` — "${r.rejectReason}"` : ""}</div>}
+                      {r.reason && canSeeReason(r) && <div className="text-xs text-slate-400 mt-1">"{r.reason}"</div>}
                       <div className="text-[10px] text-slate-500 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
-                      <div className="flex items-center gap-2 mt-2 flex-wrap">
+                      {(managerAuthed || isMine(r)) && <div className="flex items-center gap-2 mt-2 flex-wrap">
                         {locked && !managerAuthed
                           ? <span className="text-xs text-slate-400 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span>
                           : managerAuthed
                             ? (
                               // Manager: direct edit + delete, no passcode, bypasses lock
                               <>
-                                <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
-                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => updateRequests(allRequests.filter(x => x.id !== r.id))} />
+                                {!rejected && <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>}
+                                <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-200 text-red-500 hover:bg-red-50" onConfirm={() => removeRequest(r)} />
                               </>
                             )
                             : (
                               // Staff: passcode-gated edit + delete
                               <>
-                                <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>
+                                {!rejected && <button onClick={() => setPasscodeFor(r)} className="text-xs px-3 py-1.5 rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1 min-h-[36px]"><Pencil size={12} />Edit</button>}
                                 <button onClick={() => setPasscodeForDelete(r)} className="text-xs px-3 py-1.5 rounded-sm border border-red-200 text-red-500 hover:bg-red-50 flex items-center gap-1 min-h-[36px]"><Trash2 size={12} />Delete</button>
                               </>
                             )
                         }
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
@@ -1325,7 +1469,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                   <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                   {r.status === "rejected" && <span className="text-[10px] font-semibold text-red-500 uppercase">Rejected</span>}
-                  {r.reason && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
+                  {r.reason && canSeeReason(r) && <span className="text-xs text-slate-400 truncate flex-1 text-right">{r.reason}</span>}
                   <span className="text-xs px-2 py-0.5 rounded-full border font-medium" title={LEAVE_TYPES[r.type]?.full} style={{ borderColor: LEAVE_TYPES[r.type]?.bg || "#94A3B8", backgroundColor: `${LEAVE_TYPES[r.type]?.bg || "#94A3B8"}40`, color: "#091A0F" }}>{r.type}</span>
                   {(r.createdAt || r.updatedAt) && <span className="text-[10px] text-slate-500 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
                 </div>
@@ -1335,15 +1479,15 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
           </div>
         )}
       </div>
-      {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
-      {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} members={members} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => handleDeleteAfterPasscode(passcodeForDelete)} />}
-      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editRequestError(allRequests, labels, members, u)} />}
+      {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
+      {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => { removeRequest(passcodeForDelete); setPasscodeForDelete(null); }} />}
+      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? editRequestError(latest, u) : OFFLINE_ERROR; }} />}
     </div>
   );
 }
 
 // ===================== Request Modal =====================
-function RequestModal({ members, updateMembers, requests, labels, settings, lockedSet, managerAuthed, me, onSwitchUser, onClose, onSubmit, defaultDate }) {
+function RequestModal({ members, updateMembers, requests, labels, settings, lockedSet, managerAuthed, me, onSwitchUser, onClose, onSubmit, refresh, onShowRules, defaultDate }) {
   const initialDate = defaultDate || firstUnlockedMonthStr();
   const staffLocked = !managerAuthed && !!me;
   const [memberId, setMemberId] = useState(staffLocked ? me.id : "");
@@ -1375,8 +1519,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   // On a Public Holiday (a day carrying a "PH..." label) the only allowed types
   // are PH itself or a working shift (A/C). Anything else picked for that day is
   // automatically booked as PH, and the per-day dropdown only offers those.
-  const phDays = new Set((labels || []).filter(l => isPHLabel(l.text)).map(l => l.date));
-  function allowedOn(d, t) { return !phDays.has(d) || t === "PH" || SHIFT_CODES.includes(t); }
+  function allowedOn(d, t) { return phDayTypeOk(labels, d, t); }
   function getType(d) { const t = dayTypes[d] || bulkType; return allowedOn(d, t) ? t : "PH"; }
   function setDayType(d, t) { setDayTypes(p => ({ ...p, [d]: t })); }
   function applyBulk() { const n = {}; range.forEach(d => { n[d] = bulkType; }); setDayTypes(n); }
@@ -1401,7 +1544,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     const cclAfter = memberCclLedger(requests, selectedMember, startYear, rangeCcl);
     return {
       util: alUtilization(requests, selectedMember, startYear),
-      alLeft: alActualOf(selectedMember, startYear) - plannedAheadCount(requests, memberId, "AL", startYear),
+      alLeft: alLeftOf(requests, selectedMember, startYear),
       rangeAl,
       rangePh: rangePh.length,
       ph: phBefore[startMonthIdx],
@@ -1416,47 +1559,39 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, pendingReason: e.pendingReason, createdAt: new Date().toISOString() }));
   }
 
-  function handleSubmit(passcodeOk = false) {
-    setError("");
-    if (!memberId) { setError("Please select a team member."); return; }
-    if (range.length === 0) { setError("End date must be on or after start date."); return; }
+  // Fetch the latest calendar first, so the checks see bookings made on other
+  // devices since this screen was opened.
+  const [busy, setBusy] = useState(false);
+  async function handleSubmit(opts = {}) {
+    if (busy) return;
+    setError(""); setBusy(true);
+    const latest = await refresh();
+    const problem = latest ? await checkAndSubmit(latest, opts) : OFFLINE_ERROR;
+    setBusy(false);
+    if (problem) { setError(problem); setStep(1); }
+  }
+  // Returns an error message, or nothing when submitted / moved to a next step.
+  async function checkAndSubmit({ requests, members, labels, lockedRanges, settings }, { passcodeOk = false, confirmed = false }) {
+    const selectedMember = members.find(m => m.id === memberId);
+    const lockedSet = buildLockedSet(lockedRanges);
+    if (!selectedMember) return "Please select a team member.";
+    if (range.length === 0) return "End date must be on or after start date.";
     if (!managerAuthed) {
       const lockedDates = range.filter(d => isDateLocked(d, lockedSet));
-      if (lockedDates.length) { const shown = lockedDates.slice(0, 3).map(fmtDate).join(", "); const extra = lockedDates.length > 3 ? ` and ${lockedDates.length - 3} more` : ""; setError(`These dates are locked: ${shown}${extra}.`); return; }
+      if (lockedDates.length) return `These dates are locked: ${listDates(lockedDates)}.`;
     }
     const entries = range.map(d => ({ date: d, type: getType(d), reason: reason.trim() }));
     const existingDates = new Set(requests.filter(r => r.memberId === memberId && r.status !== "rejected").map(r => r.date));
     const dupes = entries.filter(e => existingDates.has(e.date)).map(e => e.date);
-    if (dupes.length) { const shown = dupes.slice(0, 3).map(fmtDate).join(", "); const extra = dupes.length > 3 ? ` and ${dupes.length - 3} more` : ""; setError(`This member already has leave on: ${shown}${extra}.`); return; }
-
-    // Daily limit (set in Settings): once that many people have leave on a
-    // date (approved or pending; working shifts A/C don't count -- they're
-    // presence, not absence), the date is full and takes no more requests.
-    const max = settings.maxSlotsPerDay;
-    const fullDates = entries.filter(e => !SHIFT_CODES.includes(e.type) && requests.filter(r => r.date === e.date && countsAsLeave(r)).length >= max).map(e => e.date);
-    if (fullDates.length) { const shown = fullDates.slice(0, 3).map(fmtDate).join(", "); const extra = fullDates.length > 3 ? ` and ${fullDates.length - 3} more` : ""; setError(`Already ${max} people on leave on: ${shown}${extra}. That day is full — no more requests.`); return; }
-
-    // Day-gap rule: this member can't have two leave requests (A/C working
-    // shifts excluded) sitting exactly 2 days apart with nothing recorded for
-    // the day in between -- that lone unaccounted day is the thing being
-    // flagged. If the middle day already has an A/C shift, it's accounted
-    // for and this is allowed.
-    const memberDateTypes = new Map();
-    requests.filter(r => r.memberId === memberId && r.status !== "rejected").forEach(r => memberDateTypes.set(r.date, r.type));
-    entries.forEach(e => memberDateTypes.set(e.date, e.type));
-    const gapDates = entries.filter(e => {
-      if (SHIFT_CODES.includes(e.type)) return false;
-      const beforeType = memberDateTypes.get(addDaysStr(e.date, -2));
-      const afterType = memberDateTypes.get(addDaysStr(e.date, 2));
-      const gapBefore = beforeType && !SHIFT_CODES.includes(beforeType) && !memberDateTypes.has(addDaysStr(e.date, -1));
-      const gapAfter = afterType && !SHIFT_CODES.includes(afterType) && !memberDateTypes.has(addDaysStr(e.date, 1));
-      return gapBefore || gapAfter;
-    }).map(e => e.date);
-    if (gapDates.length) { const shown = gapDates.slice(0, 3).map(fmtDate).join(", "); const extra = gapDates.length > 3 ? ` and ${gapDates.length - 3} more` : ""; setError(`Leaves a one-day gap for this member on: ${shown}${extra}. Request the gap day too, or mark it as a working shift (A/C).`); return; }
-
-    // Not enough AL / PH / CCL: the request doesn't go through.
-    const balanceErr = leaveBalanceError(requests, labels, selectedMember, entries);
-    if (balanceErr) { setError(balanceErr); return; }
+    if (dupes.length) return `This member already has an entry on: ${listDates(dupes)}.`;
+    const ruleErr = phDayError(labels, entries)
+      || dayFullError(requests, settings, entries)
+      || dayGapError(requests, selectedMember, entries)
+      || shortStretchError(requests, selectedMember, entries)
+      || leaveBalanceError(requests, labels, selectedMember, entries)
+      || sevenDayRuleError(requests, selectedMember, entries)
+      || keyholderClashError(requests, members, selectedMember, entries);
+    if (ruleErr) return ruleErr;
 
     // 2027 onwards: months where this member is sitting on the maximum PH
     // (and isn't using any here) get a nudge to use some.
@@ -1468,13 +1603,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       new Set(yEntries.map(e => Number(e.date.slice(5, 7)) - 1)).forEach(mi => { if (phBefore[mi].left >= PH_MAX_HELD) nudgeMonths.push(`${MONTH_NAMES[mi]} ${y}`); });
     }
 
-    // Every 7 days in a row need 2 OFF (counting what's already entered), and two
-    // keyholders can't be off on the same day.
-    const ruleErr = sevenDayRuleError(requests, selectedMember, entries) || keyholderClashError(requests, members, selectedMember, entries);
-    if (ruleErr) { setError(ruleErr); return; }
-
     // All checks passed — verify identity only now, at the point of commitment
-    if (!managerAuthed && !passcodeVerified && !passcodeOk) { setShowPasscode(true); return; }
+    if (!managerAuthed && !passcodeVerified && !passcodeOk) { setShowPasscode(true); return null; }
 
     // RO (time in-lieu off) from staff always needs the manager's OK.
     const finalEntries = entries.map(e => {
@@ -1482,8 +1612,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       return { ...e, status: roApproval ? "pending" : "approved", pendingReason: roApproval ? "ro" : undefined };
     });
     const pendingDates = finalEntries.filter(e => e.status === "pending");
-    if (pendingDates.length > 0 || nudgeMonths.length > 0) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setStep(2); return; }
-    onSubmit(buildFinal(finalEntries));
+    if (!confirmed && (pendingDates.length > 0 || nudgeMonths.length > 0)) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setStep(2); return null; }
+    return await onSubmit(buildFinal(finalEntries)) ? null : "Couldn't save your request, so nothing was booked. Please check your connection and try again.";
   }
 
   if (step === 2 && pendingEntries) {
@@ -1508,7 +1638,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.map(fmtDate).join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 border border-slate-200 rounded-sm py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Back</button>
-              <button onClick={() => onSubmit(buildFinal(pendingEntries))} className="flex-1 bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm py-2 text-sm font-semibold">Confirm & Submit</button>
+              <button onClick={() => handleSubmit({ passcodeOk: true, confirmed: true })} disabled={busy} className="flex-1 bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 text-white rounded-sm py-2 text-sm font-semibold">{busy ? "Submitting…" : "Confirm & Submit"}</button>
             </div>
           </div>
         </div>
@@ -1542,7 +1672,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           )}
 
           {showPasscode && selectedMember && (
-            <PasscodeModal member={selectedMember} members={members} updateMembers={updateMembers} onClose={() => setShowPasscode(false)} onVerified={() => { setPasscodeVerified(true); setShowPasscode(false); handleSubmit(true); }} />
+            <PasscodeModal member={selectedMember} updateMembers={updateMembers} onClose={() => setShowPasscode(false)} onVerified={() => { setPasscodeVerified(true); setShowPasscode(false); handleSubmit({ passcodeOk: true }); }} />
           )}
 
           {memberId && selectedMember && (
@@ -1644,13 +1774,13 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. Every 7 days in a row = 2 must be OFF. Public holidays are always booked as PH (or a working shift).</p>
+              <p className="text-xs text-slate-400 mt-1">Grey = locked or full. 3–4 days in a row = at most {SHORT_STRETCH_MAX_OFF} OFF. 7 days in a row = at least 2 OFF. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-500">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          <button onClick={() => handleSubmit()} disabled={members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>Submit Request</button>
+          <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="w-full bg-hunter-700 hover:bg-hunter-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-sm py-2 text-sm font-semibold tracking-normal uppercase" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}>{busy ? "Checking…" : "Submit Request"}</button>
         </div>
       </div>
     </div>
@@ -1667,8 +1797,9 @@ const MANAGER_TABS = [
   { id: "log", label: "All Requests", icon: ClipboardList },
 ];
 
-function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, currentYear, planYear, pendingApprovals, showToast }) {
+function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, planYear, pendingApprovals, refresh, showToast }) {
   const [tab, setTab] = useState("reports");
+  function logIn() { if (pwInput === managerPasswordOf(settings)) { setAuthed(true); setPwInput(""); setPwError(""); } else setPwError("Incorrect password."); }
   const totalAlerts = pendingApprovals;
 
   if (!authed) return (
@@ -1682,9 +1813,9 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       </div>
       <div className="p-5 min-h-[240px] flex items-center justify-center">
         <div className="w-full max-w-sm">
-          <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); } }} />
+          <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") logIn(); }} />
           {pwError && <div role="alert" className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
-          <button onClick={() => { if (pwInput === settings.managerPassword) { setAuthed(true); setPwError(""); } else setPwError("Incorrect password."); }} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform] flex items-center justify-center gap-1.5" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><SignIn size={15} />Log in</button>
+          <button onClick={logIn} className="w-full bg-hunter-700 hover:bg-hunter-800 active:scale-[0.98] text-white rounded-sm py-2.5 text-sm font-semibold tracking-normal uppercase transition-[background-color,transform] flex items-center justify-center gap-1.5" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><SignIn size={15} />Log in</button>
           <div className="text-xs text-slate-400 mt-3 text-center">Contact your store manager if you need access.</div>
         </div>
       </div>
@@ -1710,6 +1841,12 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
         </div>
         <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className="flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-sm text-sm font-medium tracking-normal uppercase bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-red-500 transition self-end sm:self-auto sm:shrink-0" style={{ fontFamily: "'Typo Grotesk', sans-serif" }}><LogOut size={14} />Log Out</button>
       </div>
+      {managerPasswordOf(settings) === FIRST_LOGIN_PASSWORD && (
+        <div role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-sm p-3 flex items-center justify-between gap-3 flex-wrap">
+          <span className="flex items-center gap-1.5"><AlertTriangle size={14} className="shrink-0" />You're still using the original password, which is public. Please change it now.</span>
+          <button onClick={() => setTab("settings")} className="text-xs font-semibold px-3 py-1.5 min-h-[36px] rounded-sm bg-red-600 hover:bg-red-700 text-white">Change password</button>
+        </div>
+      )}
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-4 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
           {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
@@ -1717,7 +1854,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
           {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
-          {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} currentYear={currentYear} labels={labels} />}
+          {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} planYear={planYear} labels={labels} refresh={refresh} showToast={showToast} />}
         </div>
       </div>
     </div>
@@ -1749,10 +1886,19 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
       setRemovingIds(prev => { const n = new Set(prev); ids.forEach(id => n.delete(id)); return n; });
     }, 200);
   }
-  function approveSelected() { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "approved", approvedAt: ts } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
-  function rejectSelected(reason) { const ids = [...selAppr]; removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => selAppr.has(r.id) ? { ...r, status: "rejected", rejectedAt: ts, rejectReason: reason || "" } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} rejected`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
-  function rejectOne(id, reason) { removeWithAnim([id], () => { const prev = requests; updateRequests(requests.map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" } : x)); if (showToast) showToast("Request rejected", () => updateRequests(prev)); }); }
-  function approveAll() { const ids = pappr.map(r => r.id); removeWithAnim(ids, () => { const prev = requests; const n = ids.length; const ts = new Date().toISOString(); updateRequests(requests.map(r => r.status === "pending" ? { ...r, status: "approved", approvedAt: ts } : r)); if (showToast) showToast(`${n} request${n !== 1 ? "s" : ""} approved`, () => updateRequests(prev)); }); setSelAppr(new Set()); }
+  // Approve or reject, then offer an Undo that restores only these requests.
+  function decide(ids, patch, message) {
+    const idSet = new Set(ids);
+    const before = new Map(requests.filter(r => idSet.has(r.id)).map(r => [r.id, r]));
+    removeWithAnim(ids, () => {
+      updateRequests(rs => rs.map(r => idSet.has(r.id) && r.status === "pending" ? { ...r, ...patch } : r));
+      showToast(message, () => updateRequests(rs => rs.map(r => before.get(r.id) || r)));
+    });
+    setSelAppr(p => new Set([...p].filter(id => !idSet.has(id))));
+  }
+  const countLabel = n => (n === 1 ? "Request" : `${n} requests`);
+  function approve(ids) { decide(ids, { status: "approved", approvedAt: new Date().toISOString() }, `${countLabel(ids.length)} approved`); }
+  function reject(ids, reason) { decide(ids, { status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" }, `${countLabel(ids.length)} rejected`); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
   function exportXL() {
@@ -1771,14 +1917,14 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
           <div className="font-semibold text-hunter-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
           <p className="text-xs text-hunter-600 mb-2">These requests need manager approval — see the reason next to each. Approve to add to calendar or reject to remove.</p>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <button onClick={approveSelected} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
-            <RejectButton label={`Reject Selected (${selAppr.size})`} disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onReject={rejectSelected} />
-            <ConfirmButton label="Approve All" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1" onConfirm={approveAll} />
+            <button onClick={() => approve([...selAppr])} disabled={selAppr.size === 0} className={`text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 flex items-center gap-1 min-h-[36px] ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve Selected ({selAppr.size})</button>
+            <RejectButton label={`Reject Selected (${selAppr.size})`} disabled={selAppr.size === 0} className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600 hover:bg-slate-50" onReject={reason => reject([...selAppr], reason)} />
+            <ConfirmButton label="Approve All" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1" onConfirm={() => approve(pappr.map(r => r.id))} />
           </div>
           <div className="space-y-2">
             {pappr.map(r => {
               const m = members.find(mm => mm.id === r.memberId);
-              const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x));
+              const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x) && countsAsLeave(x));
               const removing = removingIds.has(r.id);
               return (
                 <div key={r.id} className="reduced-motion-fade grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ gridTemplateRows: removing ? "0fr" : "1fr", opacity: removing ? 0 : 1 }}>
@@ -1796,8 +1942,8 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
                         </div>
                       </div>
                       <div className="flex items-center gap-2 ml-auto">
-                        <button onClick={() => removeWithAnim([r.id], () => updateRequests(requests.map(x => x.id === r.id ? { ...x, status: "approved", approvedAt: new Date().toISOString() } : x)))} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
-                        <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => rejectOne(r.id, reason)} />
+                        <button onClick={() => approve([r.id])} className="text-xs bg-hunter-700 hover:bg-hunter-800 text-white rounded-sm px-3 py-1.5 min-h-[36px] flex items-center gap-1"><CheckCircle2 size={12} />Approve</button>
+                        <RejectButton label="Reject" className="text-xs border border-slate-200 rounded-sm px-3 py-1.5 min-h-[36px] text-slate-600" onReject={reason => reject([r.id], reason)} />
                       </div>
                     </div>
                   </div>
@@ -1849,27 +1995,36 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
     const al = Number(newAl) || 0;
-    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: al, phBalance: phCount, cclBalance: 0, alActual: al, phActual: phCount, isKeyholder: false, passcode: null, order: members.length, ...(newRules ? { alEntitlements: { [currentYear]: al } } : {}) };
-    updateMembers([...members, m]); setNewName(""); setNewAl(DEFAULT_AL_ENTITLEMENT);
+    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: al, phBalance: phCount, cclBalance: 0, alActual: al, phActual: phCount, isKeyholder: false, passcode: starterCode(), mustChangeCode: true, order: members.length, ...(newRules ? { alEntitlements: { [currentYear]: al } } : {}) };
+    updateMembers(ms => [...ms, m]); setNewName(""); setNewAl(DEFAULT_AL_ENTITLEMENT);
     if (showToast) showToast(`${newName.trim()} added`);
   }
   // `currentYear` here is the year being planned. From 2027 the AL figures
   // are stored per year, so last year's numbers don't carry over.
   const newRules = usesNewRules(currentYear);
   function setYearField(m, key, v) { return { ...m, [key]: { ...(m[key] || {}), [currentYear]: Number(v) || 0 } }; }
-  function updateAlBal(id, v) { updateMembers(members.map(m => m.id !== id ? m : newRules ? setYearField(m, "alEntitlements", v) : { ...m, alBalance: Number(v) || 0 })); }
-  function updatePhBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
-  function updateCclBal(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
-  function updateGpl(id, patch) { updateMembers(members.map(m => m.id === id ? { ...m, ...patch } : m)); }
-  function updateAlActual(id, v) { updateMembers(members.map(m => m.id !== id ? m : newRules ? setYearField(m, "alActuals", v) : { ...m, alActual: Number(v) || 0 })); }
-  function updatePhActual(id, v) { updateMembers(members.map(m => m.id === id ? { ...m, phActual: Number(v) || 0 } : m)); }
+  function updateAlBal(id, v) { updateMembers(ms => ms.map(m => m.id !== id ? m : newRules ? setYearField(m, "alEntitlements", v) : { ...m, alBalance: Number(v) || 0 })); }
+  function updatePhBal(id, v) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
+  function updateCclBal(id, v) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
+  function updateGpl(id, patch) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, ...patch } : m)); }
+  function updateAlActual(id, v) { updateMembers(ms => ms.map(m => m.id !== id ? m : newRules ? setYearField(m, "alActuals", v) : { ...m, alActual: Number(v) || 0 })); }
+  function updatePhActual(id, v) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, phActual: Number(v) || 0 } : m)); }
   function plannedAhead(memberId, type) { return plannedAheadCount(requests, memberId, type, currentYear); }
   function phActualOf(m) { return Number(m.phActual ?? m.phBalance) || 0; }
   const planMonth = firstUnlockedMonth();
   const planMonthIdx = planMonth.year === currentYear ? planMonth.month : 0;
-  function toggleKH(id) { updateMembers(members.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
-  function resetPC(id) { updateMembers(members.map(m => m.id === id ? { ...m, passcode: null } : m)); }
-  function removeMember(id) { const pm = members, pr = requests; const name = members.find(m => m.id === id)?.name || "Member"; updateMembers(members.filter(m => m.id !== id)); updateRequests(requests.filter(r => r.memberId !== id)); if (showToast) showToast(`${name} removed`, () => { updateMembers(pm); updateRequests(pr); }); }
+  function toggleKH(id) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
+  function giveCodes(ids) { updateMembers(ms => ms.map(m => ids.includes(m.id) ? { ...m, passcode: starterCode(), mustChangeCode: true } : m)); }
+  function removeMember(id) {
+    const member = members.find(m => m.id === id);
+    const theirs = requests.filter(r => r.memberId === id);
+    updateMembers(ms => ms.filter(m => m.id !== id));
+    updateRequests(rs => rs.filter(r => r.memberId !== id));
+    showToast(`${member?.name || "Member"} removed`, () => {
+      updateMembers(ms => [...ms, member].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      updateRequests(rs => [...rs, ...theirs]);
+    });
+  }
   function moveMember(id, dir) {
     const i = members.findIndex(m => m.id === id);
     const j = i + dir;
@@ -1882,12 +2037,20 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
     // order field, a pure array-position swap never gets written, so the
     // next load falls back to Postgres's unspecified row order and the
     // rearrangement silently reverts.
-    updateMembers(next.map((m, idx) => ({ ...m, order: idx })));
+    const pos = new Map(next.map((m, idx) => [m.id, idx]));
+    updateMembers(ms => ms.map(m => ({ ...m, order: pos.get(m.id) ?? m.order })).sort((a, b) => a.order - b.order));
   }
+  const noCode = members.filter(m => !m.passcode);
   const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><Users size={16} className="text-hunter-600" />Team Members ({currentYear})</div>
+      {noCode.length > 0 && (
+        <div className="mb-3 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-sm p-3 flex items-center justify-between gap-3 flex-wrap">
+          <span>{noCode.length} team member{noCode.length !== 1 ? "s have" : " has"} no passcode and can't request leave yet: {noCode.map(m => m.name).join(", ")}.</span>
+          <button onClick={() => giveCodes(noCode.map(m => m.id))} className="text-xs font-semibold px-3 py-1.5 min-h-[36px] rounded-sm bg-hunter-700 hover:bg-hunter-800 text-white">Give starter codes</button>
+        </div>
+      )}
       <div className="space-y-2">
         {members.map((m, i) => {
           const cu = cclUsed(m.id, currentYear);
@@ -1899,7 +2062,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
           // deciding whether they can request more AL/PH ahead.
           const alPlanned = plannedAhead(m.id, "AL"); const phPlanned = plannedAhead(m.id, "PH");
           const alActual = alActualOf(m, currentYear); const phActual = phActualOf(m);
-          const alRemaining = alActual - alPlanned; const phRemaining = phActual - phPlanned;
+          const alRemaining = alLeftOf(requests, m, currentYear); const phRemaining = phActual - phPlanned;
           const alOver = alRemaining < 0; const phOver = phRemaining < 0;
           const util = newRules ? alUtilization(requests, m, currentYear) : null;
           const phRow = newRules ? memberPhLedger(requests, labels, m.id, currentYear)[planMonthIdx] : null;
@@ -1914,8 +2077,8 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                 <label className="flex items-center gap-1 text-xs text-slate-500 cursor-pointer">
                   <input type="checkbox" checked={!!m.isKeyholder} onChange={() => toggleKH(m.id)} className="accent-hunter-700" /><Key size={12} className={m.isKeyholder ? "text-amber-500" : "text-slate-300"} /> Keyholder
                 </label>
-                <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.passcode ? "code set" : "no code"}</span>
-                {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, reset" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => resetPC(m.id)} />}
+                <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-400"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.mustChangeCode ? <>starter code <strong className="tracking-widest text-slate-800">{m.passcode}</strong></> : m.passcode ? "code set" : "no code"}</span>
+                {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, give a new starter code" className="text-xs px-2 py-1.5 min-h-[36px] rounded-sm border border-slate-200 text-slate-600 hover:bg-slate-50" onConfirm={() => giveCodes([m.id])} />}
                 <ConfirmButton label="Remove" confirmLabel={reqCount > 0 ? `Yes, remove (${reqCount} record${reqCount !== 1 ? 's' : ''} deleted)` : "Yes, remove"} className="text-xs px-2 py-1.5 min-h-[36px] text-red-500 hover:text-red-700 border border-red-100 rounded-sm hover:bg-red-50" onConfirm={() => removeMember(m.id)} />
               </div>
               <div className="border border-slate-100 rounded-sm overflow-hidden overflow-x-auto custom-scrollbar">
@@ -1994,7 +2157,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
           label="Reset all PH to 11"
           confirmLabel="Yes, reset all"
           className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-600 hover:bg-hunter-50 whitespace-nowrap"
-          onConfirm={() => updateMembers(members.map(m => ({ ...m, phBalance: 11 })))}
+          onConfirm={() => updateMembers(ms => ms.map(m => ({ ...m, phBalance: 11 })))}
         />
       </div>
       )}
@@ -2010,19 +2173,19 @@ function LabelsPanel({ labels, updateLabels }) {
   function addLabel() {
     if (!labelText.trim() || !labelDate) return;
     const text = labelText.trim();
-    updateLabels([...labels, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, date: labelDate, text }]);
+    updateLabels(ls => [...ls, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, date: labelDate, text }]);
     // PH balance is not auto-incremented by labels — managed via entitlement per member
     setLabelText("");
   }
   function removeLabel(id) {
-    updateLabels(labels.filter(l => l.id !== id));
+    updateLabels(ls => ls.filter(l => l.id !== id));
     // PH balance is not auto-decremented by label removal
   }
   const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
   return (
     <div>
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><Tag size={16} className="text-hunter-600" />Calendar Labels</div>
-      <p className="text-xs text-slate-400 mb-3">Labels starting with <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar. PH balances are managed separately per member. All other labels are Event labels.</p>
+      <p className="text-xs text-slate-400 mb-3">Labels starting with the word <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar, and from {RULES_FROM_YEAR} each one gives everyone a PH day. All other labels are Event labels.</p>
       <div className="flex flex-wrap items-end gap-2 mb-3">
         <div><label className="text-xs font-medium text-slate-500">Date</label><input type="date" value={labelDate} onChange={e => setLabelDate(e.target.value)} className={cls} /></div>
         <div className="flex-1 min-w-[160px]">
@@ -2058,7 +2221,7 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
     setError("");
     if (!start || !end) { setError("Please select both dates."); return; }
     if (parseDateStr(end) < parseDateStr(start)) { setError("End must be on or after start."); return; }
-    updateLockedRanges([...lockedRanges, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, start, end, label: label.trim() }]);
+    updateLockedRanges(rs => [...rs, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, start, end, label: label.trim() }]);
     setLabel("");
   }
   return (
@@ -2080,7 +2243,7 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
               <span className="text-slate-600 whitespace-nowrap flex items-center gap-1"><Lock size={12} className="text-slate-400" />{r.start === r.end ? fmtDate(r.start) : `${fmtDate(r.start)} → ${fmtDate(r.end)}`}</span>
               <span className="text-xs text-slate-400">{count} day{count !== 1 ? "s" : ""}</span>
               {r.label && <span className="text-slate-700 flex-1 truncate">{r.label}</span>}
-              <button onClick={() => updateLockedRanges(lockedRanges.filter(x => x.id !== r.id))} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
+              <button onClick={() => updateLockedRanges(rs => rs.filter(x => x.id !== r.id))} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50">Remove</button>
             </div>
           );
         })}
@@ -2099,12 +2262,12 @@ function SettingsPanel({ settings, updateSettings }) {
       <div className="font-semibold text-slate-800 mb-3 flex items-center gap-1.5"><SettingsIcon size={16} className="text-hunter-600" />Settings</div>
       <div className="flex items-center gap-3 mb-4">
         <label className="text-sm text-slate-600">Daily leave limit (staff on leave per day, pending or approved, A/C shifts not counted). Once reached, the day greys out and takes no more requests:</label>
-        <input type="number" min="1" value={settings.maxSlotsPerDay} onChange={e => updateSettings({ ...settings, maxSlotsPerDay: Math.max(1, Number(e.target.value) || 1) })} className={`${cls} w-20`} />
+        <input type="number" min="1" value={settings.maxSlotsPerDay} onChange={e => updateSettings({ maxSlotsPerDay: Math.max(1, Number(e.target.value) || 1) })} className={`${cls} w-20`} />
       </div>
       <div className="flex items-center gap-2 flex-wrap">
         <label className="text-sm text-slate-600">Change manager password:</label>
         <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="New password" className={`${cls} flex-1 min-w-[140px]`} />
-        <button onClick={() => { if (pw.trim()) { updateSettings({ ...settings, managerPassword: pw.trim() }); setPw(""); } }} className="bg-slate-600 hover:bg-slate-700 text-white rounded-sm px-3 py-1.5 min-h-[36px] text-sm font-medium">Update</button>
+        <button onClick={() => { if (pw.trim()) { updateSettings({ managerPassword: pw.trim() }); setPw(""); } }} className="bg-slate-600 hover:bg-slate-700 text-white rounded-sm px-3 py-1.5 min-h-[36px] text-sm font-medium">Update</button>
       </div>
       <p className="text-xs text-slate-400 mt-4">Auto-lock: months lock from the {LOCK_DAY}th of the prior month. Report: next month due by the {REPORT_DAY}th. Use Locked Dates tab for specific date blocking.</p>
     </div>
@@ -2112,17 +2275,20 @@ function SettingsPanel({ settings, updateSettings }) {
 }
 
 // ---------- All Requests ----------
-function LogPanel({ members, requests, updateRequests, currentYear, labels }) {
+function LogPanel({ members, requests, updateRequests, planYear, labels, refresh, showToast }) {
+  const years = [...new Set([...requests.map(r => Number(r.date.slice(0, 4))), planYear])].sort((a, b) => b - a);
+  const [year, setYear] = useState(planYear);
   const [editingRequest, setEditingRequest] = useState(null);
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [staffFilter, setStaffFilter] = useState("");
 
   function handleSaveEdit(updated) {
-    updateRequests(requests.map(r => r.id === updated.id ? updated : r));
+    const next = settleEdit(editingRequest, updated, true);
+    updateRequests(rs => rs.map(r => r.id === next.id ? next : r));
     setEditingRequest(null);
   }
 
-  const yearRequests = requests.filter(r => r.date.startsWith(String(currentYear)));
+  const yearRequests = requests.filter(r => r.date.startsWith(String(year)));
   const typeCounts = {};
   yearRequests.forEach(r => { typeCounts[r.type] = (typeCounts[r.type] || 0) + 1; });
 
@@ -2133,9 +2299,10 @@ function LogPanel({ members, requests, updateRequests, currentYear, labels }) {
 
   return (
     <div>
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-hunter-600" />All Staff Leave History ({currentYear})</div>
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-1.5"><ClipboardList size={16} className="text-hunter-600" />All Staff Leave History</div>
       <div className="text-xs text-slate-400 mb-3">Every request across the team, sorted by leave date (most recent first).</div>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
+        <select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))} className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] bg-white focus:outline-none focus:ring-2 focus:ring-hunter-200">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
         <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
         <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
         {LEAVE_KEYS.filter(k => typeCounts[k]).map(k => (
@@ -2156,13 +2323,13 @@ function LogPanel({ members, requests, updateRequests, currentYear, labels }) {
               {r.approvedAt && <span className="text-[10px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
               {r.reason && <span className="text-xs text-slate-400 truncate flex-1 min-w-[60px]">{r.reason}</span>}
               <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">{r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>
-              <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0 ml-auto"><Pencil size={12} />Edit</button>
-              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => updateRequests(requests.filter(x => x.id !== r.id))} />
+              <span className="ml-auto" />{r.status !== "rejected" && <button onClick={() => setEditingRequest(r)} className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-hunter-200 text-hunter-700 hover:bg-hunter-50 flex items-center gap-1 shrink-0"><Pencil size={12} />Edit</button>}
+              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="text-xs px-3 py-1.5 min-h-[36px] rounded-sm border border-red-100 text-red-500 hover:bg-red-50 shrink-0" onConfirm={() => { updateRequests(rs => rs.filter(x => x.id !== r.id)); showToast("Leave request deleted", () => updateRequests(rs => rs.some(x => x.id === r.id) ? rs : [...rs, r])); }} />
             </div>
           );
         })}
       </div>
-      {editingRequest && <EditRequestModal request={editingRequest} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={u => editRequestError(requests, labels, members, u)} />}
+      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? editRequestError(latest, u) : OFFLINE_ERROR; }} />}
     </div>
   );
 }
