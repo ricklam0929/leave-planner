@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
-import * as XLSX from "xlsx";
 import {
   Calendar as CalendarDays, CaretLeft as ChevronLeft, CaretRight as ChevronRight, CaretDown as ChevronDown,
   Plus, X, Users, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
@@ -401,20 +400,103 @@ function dayGapError(requests, member, entries) {
   const gaps = entries.filter(e => !SHIFT_CODES.includes(e.type) && [-1, 1].some(k => isLeave(addDaysStr(e.date, 2 * k)) && !types.has(addDaysStr(e.date, k)))).map(e => e.date);
   return gaps.length ? `Leaves a one-day gap for this member on: ${listDates(gaps)}. Request the gap day too, or mark it as a working shift (A/C).` : null;
 }
+// Someone who has left keeps their history but can't be picked or booked
+// after their last day. A last day in the future means they're still here.
+function isActive(m, date = todayStr()) { return !m.leftOn || m.leftOn >= date; }
+function leftError(member, entries) {
+  return entries.some(e => !isActive(member, e.date)) ? `${member.name}'s last day is ${fmtDate(member.leftOn)}, so nothing can be booked after it.` : null;
+}
+// Roster rules the manager may override, with a reason. Balances, public
+// holidays and double bookings aren't here: those stay firm for everyone.
+function rosterProblems({ requests, members, settings }, member, entries, startsLeave = true) {
+  return [
+    ["full", startsLeave && dayFullError(requests, settings, entries)],
+    ["keyholder", keyholderClashError(requests, members, member, entries)],
+    ["gap", startsLeave && dayGapError(requests, member, entries)],
+    ["offcap", offCapError(requests, member, entries)],
+    ["seven", sevenDayRuleError(requests, member, entries)],
+  ].filter(([, text]) => text).map(([rule, text]) => ({ rule, text }));
+}
 // Checks for changing an existing request's type: the same rules as a new
 // request. Day-full and gap only apply when a working shift becomes leave.
-function editRequestError({ requests, labels, members, settings }, updated) {
+// Returns { error } for something firm, or { problems } the manager can allow.
+function checkEdit(data, updated) {
+  const { requests, labels, members } = data;
   const member = members.find(m => m.id === updated.memberId);
   const original = requests.find(r => r.id === updated.id);
-  if (!member || !original) return "This request no longer exists. Please close and check the calendar.";
-  if (original.status === "rejected") return "This request was rejected. Please make a new request instead.";
+  if (!member || !original) return { error: "This request no longer exists. Please close and check the calendar." };
+  if (original.status === "rejected") return { error: "This request was rejected. Please make a new request instead." };
   const others = requests.filter(r => r.id !== updated.id);
   const entries = [{ date: updated.date, type: updated.type }];
-  const becomesLeave = SHIFT_CODES.includes(original.type) && !SHIFT_CODES.includes(updated.type);
-  return phDayError(labels, entries)
-    || (becomesLeave ? dayFullError(others, settings, entries) || dayGapError(others, member, entries) : null)
-    || leaveBalanceError(others, labels, member, entries) || offCapError(others, member, entries)
-    || sevenDayRuleError(others, member, entries) || keyholderClashError(others, members, member, entries);
+  const startsLeave = SHIFT_CODES.includes(original.type) && !SHIFT_CODES.includes(updated.type);
+  const error = leftError(member, entries) || phDayError(labels, entries) || leaveBalanceError(others, labels, member, entries);
+  return error ? { error } : { problems: rosterProblems({ ...data, requests: others }, member, entries, startsLeave) };
+}
+function overrideNote(problems, reason) { return { rules: problems.map(p => p.rule), reason: reason.trim(), at: new Date().toISOString() }; }
+
+// Everything from `from` onwards that breaks a rule, whoever booked it and
+// whenever: bookings made before a rule existed are never re-checked, so this
+// is where they surface. An issue counts as allowed once any booking in it
+// carries the manager's override for that rule.
+function rosterIssues({ requests, members, labels, settings }, from) {
+  const issues = [];
+  const live = requests.filter(r => r.status !== "rejected");
+  const nameOf = id => members.find(m => m.id === id)?.name || "Unknown";
+  const add = (rule, date, text, rs) => {
+    const ok = rs.map(r => r.override).find(o => o?.rules?.includes(rule));
+    issues.push({ key: `${rule}|${date}|${rs.map(r => r.id).join()}`, rule, date, text, requests: rs, allowed: ok || null });
+  };
+  const byDate = Map.groupBy ? Map.groupBy(live, r => r.date) : live.reduce((m, r) => m.set(r.date, [...(m.get(r.date) || []), r]), new Map());
+  byDate.forEach((rs, date) => {
+    if (date < from) return;
+    const away = rs.filter(countsAsLeave);
+    if (away.length > settings.maxSlotsPerDay) add("full", date, `${away.length} people off, limit ${settings.maxSlotsPerDay}: ${away.map(r => nameOf(r.memberId)).join(", ")}`, away);
+    const keys = away.filter(r => members.find(m => m.id === r.memberId)?.isKeyholder);
+    if (new Set(keys.map(r => r.memberId)).size > 1) add("keyholder", date, `Keyholders off together: ${keys.map(r => nameOf(r.memberId)).join(", ")}`, keys);
+    rs.filter(r => !phDayTypeOk(labels, date, r.type)).forEach(r => add("ph", date, `${nameOf(r.memberId)} has ${r.type} on a public holiday, should be PH`, [r]));
+    new Set(rs.map(r => r.memberId)).forEach(id => { const mine = rs.filter(r => r.memberId === id); if (mine.length > 1) add("double", date, `${nameOf(id)} is booked twice: ${mine.map(r => r.type).join(" and ")}`, mine); });
+  });
+  members.forEach(m => {
+    const mine = new Map(live.filter(r => r.memberId === m.id).map(r => [r.date, r]));
+    if (!mine.size) return;
+    const isLeave = r => r && !SHIFT_CODES.includes(r.type);
+    const runs = has => {
+      const out = [];
+      [...mine.keys()].sort().filter(d => has(mine.get(d))).forEach(d => { const run = out[out.length - 1]; if (run && addDaysStr(run[run.length - 1], 1) === d) run.push(d); else out.push([d]); });
+      return out.filter(run => run[run.length - 1] >= from);
+    };
+    const span = days => (days.length > 1 ? `${fmtDate(days[0])} to ${fmtDate(days[days.length - 1])}` : fmtDate(days[0]));
+    const offIn = days => days.map(d => mine.get(d)).filter(r => r.type === "OFF");
+    const tooManyOff = days => offIn(days).length > maxOffFor(days.length);
+    const leaveRuns = runs(isLeave).filter(tooManyOff);
+    const stretches = runs(Boolean);
+    [...leaveRuns, ...stretches.filter(st => tooManyOff(st) && !leaveRuns.some(run => st.includes(run[0])))]
+      .forEach(days => add("offcap", days[0], `${m.name} has ${offIn(days).length} OFF in ${days.length} days (${span(days)}), most is ${maxOffFor(days.length)}`, offIn(days)));
+    stretches.forEach(days => {
+      let bad = null;
+      const flush = () => { if (bad) add("seven", bad[0], `${m.name} has fewer than 2 OFF in 7 days (${span(bad)})`, bad.map(d => mine.get(d))); bad = null; };
+      for (let i = 0; i + 7 <= days.length; i++) {
+        const week = days.slice(i, i + 7);
+        if (week[6] < from || offIn(week).length >= 2) continue;
+        if (bad && bad.includes(week[0])) bad = [...new Set([...bad, ...week])]; else { flush(); bad = week; }
+      }
+      flush();
+    });
+    mine.forEach((r, d) => {
+      const mid = addDaysStr(d, 1), next = mine.get(addDaysStr(d, 2));
+      if (mid >= from && isLeave(r) && isLeave(next) && !mine.has(mid)) add("gap", mid, `${m.name} is off either side of ${fmtDate(mid)}, with nothing entered that day`, [r, next]);
+    });
+    new Set([...mine.keys()].filter(d => d >= from).map(d => Number(d.slice(0, 4)))).forEach(y => {
+      const latest = t => [...mine.values()].filter(r => r.type === t && r.date >= from && r.date.startsWith(`${y}-`)).sort((a, b) => b.date.localeCompare(a.date))[0];
+      const over = (t, n) => { const r = latest(t); if (n > 0 && r) add("balance", r.date, `${m.name} has booked ${n} ${t} more than available for ${y}`, [r]); };
+      over("AL", -(usesNewRules(y) ? alLeftOf(requests, m, y) : (Number(m.alBalance) || 0) - memberYearRequests(requests, m.id, "AL", y).length));
+      if (usesNewRules(y)) {
+        over("PH", memberPhLedger(requests, labels, m.id, y).reduce((n, x) => n + x.shortfall, 0));
+        over("CCL", memberCclLedger(requests, m, y).reduce((n, x) => n + x.shortfall, 0));
+      }
+    });
+  });
+  return issues.sort((a, b) => a.date.localeCompare(b.date));
 }
 // Status after an edit: staff switching a day to RO need the manager's OK;
 // switching a pending RO to another type drops that hold.
@@ -504,6 +586,22 @@ function RejectButton({ onReject, label = "Reject", className = "", disabled = f
     </span>
   );
   return <button onClick={() => setOpen(true)} disabled={disabled} className={`${className}${disabled ? " opacity-40 cursor-not-allowed" : ""}`}>{label}</button>;
+}
+
+// Shown to the manager when a booking breaks a roster rule.
+function OverrideBox({ problems, busy, onAllow }) {
+  const [why, setWhy] = useState("");
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [problems]);
+  return (
+    <div ref={ref} role="alert" className="border border-amber-300 bg-amber-50 rounded-sm p-3 space-y-2">
+      <div className="text-sm font-semibold text-amber-900 flex items-center gap-1.5"><AlertTriangle size={15} className="shrink-0" />This breaks {problems.length === 1 ? "a rule" : `${problems.length} rules`}</div>
+      <ul className="text-sm text-slate-800 space-y-1 list-disc pl-5">{problems.map(p => <li key={p.rule}>{p.text}</li>)}</ul>
+      <label className="block text-xs font-medium text-slate-700">Why are you allowing it?
+        <input value={why} onChange={e => setWhy(e.target.value)} maxLength={120} placeholder="e.g. family emergency" className="w-full mt-1 border border-slate-300 rounded-sm px-3 py-2 text-sm font-normal bg-white focus:outline-none focus:ring-2 focus:ring-hunter-200" /></label>
+      <button type="button" onClick={() => onAllow(why)} disabled={busy || !why.trim()} className="btn btn-primary w-full">{busy ? "Checking…" : "Book anyway"}</button>
+    </div>
+  );
 }
 
 function useEscape(onClose) {
@@ -664,11 +762,12 @@ export default function App() {
   const totalAlerts = pendingApprovals;
   
   const onDayClick = useCallback(d => setSelectedDay(d), []);
-  const meMember = me ? members.find(m => m.id === me) : null;
+  const activeMembers = useMemo(() => members.filter(m => isActive(m)), [members]);
+  const meMember = me ? activeMembers.find(m => m.id === me) : null;
   // Clear a stale device identity (member was removed)
   useEffect(() => {
-    if (loaded && me && members.length > 0 && !members.find(m => m.id === me)) { setMe(null); localStorage.removeItem("lp_me"); }
-  }, [loaded, members, me]);
+    if (loaded && me && members.length > 0 && !activeMembers.find(m => m.id === me)) { setMe(null); localStorage.removeItem("lp_me"); }
+  }, [loaded, members, activeMembers, me]);
   // First launch on this device: ask who you are
   useEffect(() => {
     if (loaded && members.length > 0 && !localStorage.getItem("lp_me")) setShowWhoAmI(true);
@@ -744,14 +843,14 @@ export default function App() {
 
         <main id="main-content">
           {view === "calendar" && <div key="calendar" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><CalendarView months={months} shiftMonths={shiftMonths} requests={requests} members={members} settings={settings} labels={labels} lockedSet={lockedSet} onDayClick={onDayClick} meMember={meMember} onRequestLeave={startRequest} onSwitchUser={() => switchUser()} planYear={planYear} /></div>}
-          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} planYear={planYear} pendingApprovals={pendingApprovals} refresh={refresh} showToast={showToast} /></div>}
+          {view === "manager" && <div key="manager" style={{ animation: "viewIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both" }}><ManagerView members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} labels={labels} updateLabels={updateLabels} lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} settings={settings} updateSettings={updateSettings} authed={managerAuthed} setAuthed={setManagerAuthed} pwInput={pwInput} setPwInput={setPwInput} pwError={pwError} setPwError={setPwError} cclUsed={cclUsed} planYear={planYear} pendingApprovals={pendingApprovals} refresh={refresh} onOpenDay={onDayClick} showToast={showToast} /></div>}
         </main>
       </div>
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} me={meMember} refresh={refresh} showToast={showToast} />}
-      {showRequestModal && <RequestModal members={members} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} refresh={refresh} onShowRules={() => setShowRules(true)} onSubmit={addBooking} defaultDate={requestDefaultDate} />}
+      {showRequestModal && <RequestModal members={activeMembers} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} refresh={refresh} onShowRules={() => setShowRules(true)} onSubmit={addBooking} defaultDate={requestDefaultDate} />}
       {showRules && <RuleBook settings={settings} rules={{ LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, OFF_PER_WEEK }} onClose={() => setShowRules(false)} />}
-      {showWhoAmI && <WhoAmIModal members={members} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
+      {showWhoAmI && <WhoAmIModal members={activeMembers} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
       {toast && <div className={`reduced-motion-fade fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${toastExiting ? "opacity-0 translate-y-1" : "opacity-100 translate-y-0 motion-safe:animate-[fadeIn_200ms_ease-out]"}`}>
         <span>{toast.msg}</span>
@@ -1140,18 +1239,24 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
 }
 
 // ===================== Edit Request Modal =====================
-function EditRequestModal({ request, member, labels, onSave, onClose, validate }) {
+function EditRequestModal({ request, member, labels, onSave, onClose, validate, canOverride }) {
   const [type, setType] = useState(request.type);
   const [reason, setReason] = useState(request.reason || "");
   const [error, setError] = useState("");
   useEscape(onClose);
   const [busy, setBusy] = useState(false);
-  async function save() {
-    const updated = { ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() };
-    setBusy(true);
-    const err = type !== request.type ? await validate(updated) : null;
+  const [problems, setProblems] = useState([]);
+  async function save(allowReason) {
+    let updated = { ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() };
+    setBusy(true); setError("");
+    const res = type !== request.type ? await validate(updated) : {};
     setBusy(false);
-    if (err) { setError(err); return; }
+    if (res.error) { setProblems([]); setError(res.error); return; }
+    const found = res.problems || [];
+    if (found.length && !canOverride) { setError(found[0].text); return; }
+    // Only what was shown on screen can be allowed; anything new is shown first.
+    if (found.length && !(allowReason && found.every(f => problems.some(x => x.text === f.text)))) { setProblems(found); return; }
+    if (found.length) updated = { ...updated, override: overrideNote(found, allowReason) };
     onSave(updated);
   }
   return (
@@ -1163,11 +1268,11 @@ function EditRequestModal({ request, member, labels, onSave, onClose, validate }
         </div>
         <div className="p-4 space-y-3">
           <div><label className="text-xs font-medium text-slate-600">Leave type</label>
-            <select value={type} onChange={e => setType(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{leaveKeysFor(member).filter(k => k === request.type || phDayTypeOk(labels, request.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
+            <select value={type} onChange={e => { setType(e.target.value); setProblems([]); setError(""); }} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{leaveKeysFor(member).filter(k => k === request.type || phDayTypeOk(labels, request.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
           <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
           {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
-          <button onClick={save} disabled={busy} className="btn btn-primary w-full">{busy ? "Checking…" : "Save changes"}</button>
+          {problems.length > 0 ? <OverrideBox problems={problems} busy={busy} onAllow={save} /> : <button onClick={() => save()} disabled={busy} className="btn btn-primary w-full">{busy ? "Checking…" : "Save changes"}</button>}
         </div>
       </div>
     </div>
@@ -1207,7 +1312,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div>
             <div className="panel-title">{niceDate}{locked && <Lock size={14} className="text-slate-500" />}{managerAuthed && <span className="text-[11px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
-            <div className="text-xs text-slate-600 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} slots used{full ? " · full, no more leave requests" : ""}</div>
+            <div className="text-xs text-slate-600 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} slots used{full ? " · full" : ""}</div>
             {manuallyLocked && <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><ShieldAlert size={12} />Locked by manager{lockReason ? `: ${lockReason}` : ""}</div>}
           </div>
           <button aria-label="Close" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
@@ -1225,8 +1330,8 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
         )}
         {!selectedMember ? (
           <div className="p-4">
-            <button onClick={() => onRequestLeave(dateStr)} disabled={(locked && !managerAuthed) || full} className="btn btn-primary w-full mb-3">
-              {full ? <>Day full ({slotsUsed}/{settings.maxSlotsPerDay})</> : <><Plus size={16} /> Request leave for this day</>}
+            <button onClick={() => onRequestLeave(dateStr)} disabled={(locked || full) && !managerAuthed} className="btn btn-primary w-full mb-3">
+              {full && managerAuthed ? <><Plus size={16} /> Day full, book anyway</> : full ? <>Day full ({slotsUsed}/{settings.maxSlotsPerDay})</> : <><Plus size={16} /> Request leave for this day</>}
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-500 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
               <div className="space-y-2">
@@ -1246,6 +1351,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                       </button>
                       {pending && <div className="text-xs text-hunter-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
                       {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason && canSeeReason(r) ? ` — "${r.rejectReason}"` : ""}</div>}
+                      {managerAuthed && r.override && <div className="text-xs text-amber-800 mt-1 flex items-center gap-1"><ShieldAlert size={12} className="shrink-0" />Allowed by manager: {r.override.reason}</div>}
                       {r.reason && canSeeReason(r) && <div className="text-xs text-slate-500 mt-1">"{r.reason}"</div>}
                       <div className="text-[11px] text-slate-600 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
                       {(managerAuthed || isMine(r)) && <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -1315,7 +1421,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
       </div>
       {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
       {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => { removeRequest(passcodeForDelete); setPasscodeForDelete(null); }} />}
-      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? editRequestError(latest, u) : OFFLINE_ERROR; }} />}
+      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdit(latest, u) : { error: OFFLINE_ERROR }; }} canOverride={managerAuthed} />}
     </div>
   );
 }
@@ -1337,6 +1443,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const [passcodeVerified, setPasscodeVerified] = useState(false);
   const [showPasscode, setShowPasscode] = useState(false);
   const [phNudgeMonths, setPhNudgeMonths] = useState([]);
+  const [allowReason, setAllowReason] = useState("");
   const minDate = managerAuthed ? undefined : firstUnlockedMonthStr();
 
   const thisYear = new Date().getFullYear();
@@ -1390,12 +1497,16 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   })() : null;
 
   function buildFinal(entries) {
-    return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, pendingReason: e.pendingReason, createdAt: new Date().toISOString() }));
+    return entries.map(e => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId, date: e.date, type: e.type, reason: e.reason, status: e.status, pendingReason: e.pendingReason, override: e.override, createdAt: new Date().toISOString() }));
   }
 
   // Fetch the latest calendar first, so the checks see bookings made on other
   // devices since this screen was opened.
   const [busy, setBusy] = useState(false);
+  // Broken rules, tied to the exact days and types they were found for.
+  const [problems, setProblems] = useState({ key: "", list: [] });
+  const formKey = JSON.stringify([memberId, range.map(d => [d, getType(d)])]);
+  const shownProblems = problems.key === formKey ? problems.list : [];
   async function handleSubmit(opts = {}) {
     if (busy) return;
     setError(""); setBusy(true);
@@ -1405,7 +1516,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     if (problem) { setError(problem); setStep(1); }
   }
   // Returns an error message, or nothing when submitted / moved to a next step.
-  async function checkAndSubmit({ requests, members, labels, lockedRanges, settings }, { passcodeOk = false, confirmed = false }) {
+  async function checkAndSubmit({ requests, members, labels, lockedRanges, settings }, { passcodeOk = false, confirmed = false, allowReason = "" }) {
     const selectedMember = members.find(m => m.id === memberId);
     const lockedSet = buildLockedSet(lockedRanges);
     if (!selectedMember) return "Please select a team member.";
@@ -1418,14 +1529,14 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     const existingDates = new Set(requests.filter(r => r.memberId === memberId && r.status !== "rejected").map(r => r.date));
     const dupes = entries.filter(e => existingDates.has(e.date)).map(e => e.date);
     if (dupes.length) return `This member already has an entry on: ${listDates(dupes)}.`;
-    const ruleErr = phDayError(labels, entries)
-      || dayFullError(requests, settings, entries)
-      || dayGapError(requests, selectedMember, entries)
-      || offCapError(requests, selectedMember, entries)
-      || leaveBalanceError(requests, labels, selectedMember, entries)
-      || sevenDayRuleError(requests, selectedMember, entries)
-      || keyholderClashError(requests, members, selectedMember, entries);
+    const ruleErr = leftError(selectedMember, entries) || phDayError(labels, entries) || leaveBalanceError(requests, labels, selectedMember, entries);
     if (ruleErr) return ruleErr;
+    const found = rosterProblems({ requests, members, settings }, selectedMember, entries);
+    if (found.length && !managerAuthed) return found[0].text;
+    // Only what was shown on screen can be allowed; anything new is shown first.
+    const allowed = found.length > 0 && allowReason && found.every(f => shownProblems.some(x => x.text === f.text));
+    if (found.length && !allowed) { setProblems({ key: formKey, list: found }); setStep(1); return null; }
+    const override = allowed ? overrideNote(found, allowReason) : undefined;
 
     // 2027 onwards: months where this member is sitting on the maximum PH
     // (and isn't using any here) get a nudge to use some.
@@ -1443,10 +1554,10 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     // RO (time in-lieu off) from staff always needs the manager's OK.
     const finalEntries = entries.map(e => {
       const roApproval = e.type === "RO" && !managerAuthed;
-      return { ...e, status: roApproval ? "pending" : "approved", pendingReason: roApproval ? "ro" : undefined };
+      return { ...e, override, status: roApproval ? "pending" : "approved", pendingReason: roApproval ? "ro" : undefined };
     });
     const pendingDates = finalEntries.filter(e => e.status === "pending");
-    if (!confirmed && (pendingDates.length > 0 || nudgeMonths.length > 0)) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setStep(2); return null; }
+    if (!confirmed && (pendingDates.length > 0 || nudgeMonths.length > 0)) { setPhNudgeMonths(nudgeMonths); setPendingEntries(finalEntries); setAllowReason(allowReason); setStep(2); return null; }
     return await onSubmit(buildFinal(finalEntries)) ? null : "Couldn't save your request, so nothing was booked. Please check your connection and try again.";
   }
 
@@ -1472,7 +1583,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
             {aDates.length > 0 && <div className="text-sm text-slate-600 bg-hunter-50 border border-hunter-200 rounded-sm p-3 flex items-start gap-2"><CheckCircle2 size={16} className="text-hunter-600 mt-0.5 shrink-0" /><div>{aDates.map(fmtDate).join(", ")} will appear on the calendar right away.</div></div>}
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="btn btn-secondary flex-1">Back</button>
-              <button onClick={() => handleSubmit({ passcodeOk: true, confirmed: true })} disabled={busy} className="btn btn-primary flex-1">{busy ? "Submitting…" : "Confirm and submit"}</button>
+              <button onClick={() => handleSubmit({ passcodeOk: true, confirmed: true, allowReason })} disabled={busy} className="btn btn-primary flex-1">{busy ? "Submitting…" : "Confirm and submit"}</button>
             </div>
           </div>
         </div>
@@ -1614,7 +1725,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="btn btn-primary w-full">{busy ? "Checking…" : "Submit request"}</button>
+          {shownProblems.length > 0 ? <OverrideBox problems={shownProblems} busy={busy} onAllow={why => handleSubmit({ allowReason: why })} /> : <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="btn btn-primary w-full">{busy ? "Checking…" : "Submit request"}</button>}
         </div>
       </div>
     </div>
@@ -1631,7 +1742,7 @@ const MANAGER_TABS = [
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
-function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, planYear, pendingApprovals, refresh, showToast }) {
+function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, planYear, pendingApprovals, refresh, onOpenDay, showToast }) {
   const [tab, setTab] = useState("reports");
   const logOut = extra => <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className={`btn btn-secondary ${extra}`}><LogOut size={15} />Log out</button>;
   function logIn() { if (pwInput === managerPasswordOf(settings)) { setAuthed(true); setPwInput(""); setPwError(""); } else setPwError("Incorrect password."); }
@@ -1682,8 +1793,8 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       )}
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-3 sm:p-5 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
-          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} settings={settings} showToast={showToast} />}
-          {tab === "team" && <TeamPanel members={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={planYear} labels={labels} showToast={showToast} />}
+          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} />}
+          {tab === "team" && <TeamPanel allMembers={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={planYear} labels={labels} showToast={showToast} />}
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
           {tab === "settings" && <SettingsPanel settings={settings} updateSettings={updateSettings} />}
@@ -1696,10 +1807,49 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 }
 
 // ---------- Reports & Alerts ----------
-function ReportsPanel({ members, requests, updateRequests, settings, showToast }) {
+// What breaks a rule from today on, with a way to open the day or accept it.
+const ISSUES_SHOWN = 6;
+function AttentionPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast }) {
+  const [showAll, setShowAll] = useState(false);
+  const [showAllowed, setShowAllowed] = useState(false);
+  const issues = useMemo(() => rosterIssues({ requests, members, labels, settings }, todayStr()), [requests, members, labels, settings]);
+  const open = issues.filter(x => !x.allowed), allowed = issues.filter(x => x.allowed);
+  function allow(issue) {
+    const newest = [...issue.requests].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))[0];
+    const override = { rules: [...(newest.override?.rules || []), issue.rule], reason: newest.override?.reason || "Checked by manager", at: new Date().toISOString() };
+    updateRequests(rs => rs.map(r => r.id === newest.id ? { ...r, override } : r));
+    showToast("Marked as OK", () => updateRequests(rs => rs.map(r => r.id === newest.id ? { ...r, override: newest.override } : r)));
+  }
+  const row = (x, children) => (
+    <li key={x.key} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="text-sm font-semibold text-slate-900 w-16 shrink-0 tabular-nums">{fmtDate(x.date)}</span>
+      <span className="text-sm text-slate-800 flex-1 min-w-[200px]">{x.text}{x.allowed && <span className="block text-xs text-slate-600">Allowed: {x.allowed.reason}</span>}</span>
+      <span className="flex gap-1.5">{children}<button onClick={() => onOpenDay(x.date)} className="btn btn-secondary btn-sm">Open day</button></span>
+    </li>
+  );
+  return (
+    <section aria-label="Needs attention">
+      <h2 className="panel-title">Needs attention<span className="font-normal text-slate-600 text-sm ml-2">{open.length ? `${open.length} from today on` : ""}</span></h2>
+      {open.length === 0 ? <p className="text-sm text-slate-600 mt-1 flex items-center gap-1.5"><CheckCircle2 size={16} className="text-hunter-500" />Every booking from today on follows the rules.</p> : <>
+        <ul className="mt-2 border-t border-slate-200 divide-y divide-slate-200">
+          {(showAll ? open : open.slice(0, ISSUES_SHOWN)).map(x => row(x, ["full", "keyholder", "gap", "offcap", "seven"].includes(x.rule) && <button onClick={() => allow(x)} className="btn btn-secondary btn-sm">Mark as OK</button>))}
+        </ul>
+        {open.length > ISSUES_SHOWN && <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className="btn-link">{showAll ? "Show fewer" : `Show all ${open.length}`}</button>}
+      </>}
+      {allowed.length > 0 && <div className="mt-1">
+        <button onClick={() => setShowAllowed(v => !v)} aria-expanded={showAllowed} className="btn-link">{showAllowed ? "Hide" : "Show"} {allowed.length} you allowed</button>
+        {showAllowed && <ul className="border-t border-slate-200 divide-y divide-slate-200">{allowed.map(x => row(x))}</ul>}
+      </div>}
+    </section>
+  );
+}
+
+function ReportsPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast }) {
   const today = new Date();
-  const opts = [0, 1, 2].map(offset => { let m = today.getMonth() + offset, y = today.getFullYear(); while (m > 11) { m -= 12; y += 1; } return { year: y, month: m, label: `${MONTH_NAMES[m]} ${y}` }; });
-  const [ri, setRi] = useState(1);
+  const opts = [-3, -2, -1, 0, 1, 2, 3].map(offset => { const d = new Date(today.getFullYear(), today.getMonth() + offset, 1); return { year: d.getFullYear(), month: d.getMonth(), label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}` }; });
+  const NEXT = 4; // next month, the one the report deadline is about
+  const [ri, setRi] = useState(NEXT);
+  const [exporting, setExporting] = useState(false);
   const rm = opts[ri];
   const due = REPORT_DAY - today.getDate();
   let ds, dc, db;
@@ -1735,14 +1885,26 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
   function reject(ids, reason) { decide(ids, { status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" }, `${countLabel(ids.length)} rejected`); }
   const ms = `${rm.year}-${pad(rm.month + 1)}`;
   const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
-  function exportXL() {
-    const rows = mr.map(r => { const m = members.find(mm => mm.id === r.memberId); return { Date: r.date, Member: m ? m.name : "Unknown", Type: r.type, Reason: r.reason || "", Status: r.status === "pending" ? "Pending approval" : r.status === "rejected" ? "Rejected" : "Approved" }; });
-    const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Date: "", Member: "", Type: "", Reason: "", Status: "" }]);
-    ws["!cols"] = [{ wch: 12 }, { wch: 20 }, { wch: 8 }, { wch: 30 }, { wch: 16 }];
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Report");
-    const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-    const blob = new Blob([wbout], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `leave-report-${rm.year}-${pad(rm.month + 1)}.xlsx`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  async function exportXL() {
+    setExporting(true);
+    try {
+      const { downloadReport } = await import("./report"); // only loaded when needed
+      const { year, month } = rm;
+      const people = members.filter(m => isActive(m, `${ms}-01`) || mr.some(r => r.memberId === m.id));
+      const count = (m, t) => memberYearRequests(requests, m.id, t, year).length;
+      const balances = people.map(m => {
+        const al = alEntitlementOf(m, year), gpl = hasGpl(m);
+        const phLeft = usesNewRules(year) ? memberPhLedger(requests, labels, m.id, year)[month].left : (Number(m.phBalance) || 0) - count(m, "PH");
+        return [m.name, al, count(m, "AL"), usesNewRules(year) ? alLeftOf(requests, m, year) : al - count(m, "AL"), count(m, "PH"), phLeft, Number(m.cclBalance) || 0, count(m, "CCL"),
+          ...(gpl ? [Number(m.gplBalance), gplTaken(requests, m.id), Number(m.gplBalance) - gplTaken(requests, m.id)] : [null, null, null])];
+      });
+      // Excel stores dates without a time zone, so build them as UTC midnight.
+      const day = d => new Date(`${d.slice(0, 10)}T00:00:00Z`);
+      const requestRows = mr.map(r => [day(r.date), DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7], members.find(m => m.id === r.memberId)?.name || "Unknown", `${r.type} - ${LEAVE_TYPES[r.type]?.full || ""}`,
+        r.status === "pending" ? "Waiting for approval" : r.status === "rejected" ? "Rejected" : "Approved", r.reason || "", r.override ? `Allowed: ${r.override.reason}` : r.rejectReason || "", r.createdAt ? day(toDateStr(new Date(r.createdAt))) : ""]);
+      await downloadReport({ year, month, monthName: MONTH_NAMES[month], people, requests: mr, labels: labels.map(l => ({ ...l, isPH: isPHLabel(l.text) })), limit: settings.maxSlotsPerDay, types: LEAVE_TYPES, balances, requestRows });
+    } catch (e) { console.error(e); showToast("Couldn't make the report. Please check your connection and try again."); }
+    setExporting(false);
   }
   return (
     <div className="space-y-5">
@@ -1787,16 +1949,17 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
           </div>
         </div>
       )}
+      <AttentionPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} />
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="panel-title">Monthly Report</div>
           <div className="relative">
             <select value={ri} onChange={e => setRi(Number(e.target.value))} className="appearance-none border border-slate-200 rounded-sm px-3 py-1.5 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 bg-white text-slate-700">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
-            <ChevronDown size={14} className="hidden" />
+            
           </div>
         </div>
-        {ri === 1 && <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {rm.label}: {ds}.</div>}
-        <div className="flex justify-end mb-2"><button onClick={exportXL} className="btn btn-primary"><Download size={14} />Export {rm.label} to Excel</button></div>
+        {ri === NEXT && <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {rm.label}: {ds}.</div>}
+        <div className="flex justify-end mb-2"><button onClick={exportXL} disabled={exporting} className="btn btn-primary"><Download size={14} />{exporting ? "Preparing…" : `Export ${rm.label} to Excel`}</button></div>
         <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-sm">
           {mr.length === 0 ? <div className="text-sm text-slate-600 text-center py-3">No requests yet for {rm.label}.</div> : (
             <div className="space-y-1 p-2">
@@ -1822,17 +1985,34 @@ function ReportsPanel({ members, requests, updateRequests, settings, showToast }
 
 // ---------- Team Members ----------
 const TEAM_GRID = "md:grid-cols-[minmax(110px,1fr)_190px_48px_48px_48px_minmax(170px,1.3fr)_20px] gap-x-4 items-center";
-function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, currentYear, labels, showToast }) {
+// Records the last day of someone who is leaving. Their history stays; only
+// bookings after that day go, which frees those places for the team.
+function LeavingForm({ member, requests, onSave, onCancel }) {
+  const [last, setLast] = useState(todayStr());
+  const later = requests.filter(r => r.memberId === member.id && r.date > last && r.status !== "rejected").length;
+  return (
+    <div className="mt-3 bg-white border border-slate-300 rounded-sm p-3 flex flex-wrap items-end gap-3">
+      <label className="text-xs font-medium text-slate-700">Last day of work<input type="date" value={last} onChange={e => setLast(e.target.value)} className="block mt-1 border border-slate-300 rounded-sm px-3 py-2 text-sm" /></label>
+      <p className="text-sm text-slate-700 flex-1 min-w-[200px]">{later ? `${later} booking${later !== 1 ? "s" : ""} after this day will be removed. ` : ""}All leave up to this day is kept.</p>
+      <div className="flex gap-2"><button onClick={onCancel} className="btn btn-secondary btn-sm">Cancel</button><button onClick={() => onSave(last)} disabled={!last} className="btn btn-primary btn-sm">Save last day</button></div>
+    </div>
+  );
+}
+function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUsed, currentYear, labels, showToast }) {
   const [newName, setNewName] = useState("");
   const [newAl, setNewAl] = useState(14);
   const [openId, setOpenId] = useState(null);
   const [byAl, setByAl] = useState(false);
+  const [leavingId, setLeavingId] = useState(null);
+  const [showLeft, setShowLeft] = useState(false);
+  const members = allMembers.filter(m => isActive(m));
+  const gone = allMembers.filter(m => !isActive(m)).sort((a, b) => b.leftOn.localeCompare(a.leftOn));
   function addMember() {
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
     const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
     const al = Number(newAl) || 0;
-    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: al, phBalance: phCount, cclBalance: 0, alActual: al, phActual: phCount, isKeyholder: false, passcode: starterCode(), mustChangeCode: true, order: members.length, ...(newRules ? { alEntitlements: { [currentYear]: al } } : {}) };
+    const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: al, phBalance: phCount, cclBalance: 0, alActual: al, phActual: phCount, isKeyholder: false, passcode: starterCode(), mustChangeCode: true, order: allMembers.length, ...(newRules ? { alEntitlements: { [currentYear]: al } } : {}) };
     updateMembers(ms => [...ms, m]); setNewName(""); setNewAl(DEFAULT_AL_ENTITLEMENT);
     if (showToast) showToast(`${newName.trim()} added`);
   }
@@ -1852,12 +2032,23 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
   const planMonthIdx = planMonth.year === currentYear ? planMonth.month : 0;
   function toggleKH(id) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, isKeyholder: !m.isKeyholder } : m)); }
   function giveCodes(ids) { updateMembers(ms => ms.map(m => ids.includes(m.id) ? { ...m, passcode: starterCode(), mustChangeCode: true } : m)); }
-  function removeMember(id) {
-    const member = members.find(m => m.id === id);
-    const theirs = requests.filter(r => r.memberId === id);
-    updateMembers(ms => ms.filter(m => m.id !== id));
-    updateRequests(rs => rs.filter(r => r.memberId !== id));
-    showToast(`${member?.name || "Member"} removed`, () => {
+  function markLeft(member, last) {
+    const later = requests.filter(r => r.memberId === member.id && r.date > last);
+    const ids = new Set(later.map(r => r.id));
+    updateMembers(ms => ms.map(m => m.id === member.id ? { ...m, leftOn: last } : m));
+    if (later.length) updateRequests(rs => rs.filter(r => !ids.has(r.id)));
+    setLeavingId(null);
+    showToast(`${member.name}'s last day is ${fmtDate(last)}`, () => {
+      updateMembers(ms => ms.map(m => m.id === member.id ? { ...m, leftOn: null } : m));
+      if (later.length) updateRequests(rs => [...rs, ...later]);
+    });
+  }
+  function bringBack(id) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, leftOn: null } : m)); }
+  function deleteForGood(member) {
+    const theirs = requests.filter(r => r.memberId === member.id);
+    updateMembers(ms => ms.filter(m => m.id !== member.id));
+    updateRequests(rs => rs.filter(r => r.memberId !== member.id));
+    showToast(`${member.name} deleted`, () => {
       updateMembers(ms => [...ms, member].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
       updateRequests(rs => [...rs, ...theirs]);
     });
@@ -1874,11 +2065,11 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
     // order field, a pure array-position swap never gets written, so the
     // next load falls back to Postgres's unspecified row order and the
     // rearrangement silently reverts.
-    const pos = new Map(next.map((m, idx) => [m.id, idx]));
+    const pos = new Map([...next, ...gone].map((m, idx) => [m.id, idx]));
     updateMembers(ms => ms.map(m => ({ ...m, order: pos.get(m.id) ?? m.order })).sort((a, b) => a.order - b.order));
   }
   const noCode = members.filter(m => !m.passcode);
-  const rows = members.map(m => { const b = memberBalances(m, requests, labels, currentYear); return { m, b, flags: balanceFlags(b), code: m.mustChangeCode ? <span key="code" className="text-xs text-slate-700">Starter code <b className="tracking-widest text-slate-900 text-sm">{m.passcode}</b></span> : null }; });
+  const rows = members.map(m => { const b = memberBalances(m, requests, labels, currentYear); return { m, b, flags: [...(m.leftOn ? [{ text: `Last day ${fmtDate(m.leftOn)}` }] : []), ...balanceFlags(b)], code: m.mustChangeCode ? <span key="code" className="text-xs text-slate-700">Starter code <b className="tracking-widest text-slate-900 text-sm">{m.passcode}</b></span> : null }; });
   const flagged = rows.filter(r => r.flags.length).length;
   if (byAl) rows.sort((x, y) => y.b.alLeft - x.b.alLeft);
   const inp = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 w-16";
@@ -1901,7 +2092,6 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
           const open = openId === m.id;
           const cu = cclUsed(m.id, currentYear);
           const cr = newRules ? Math.max(memberCclLedger(requests, m, currentYear)[planMonthIdx].left, 0) : Math.max((m.cclBalance || 0) - cu, 0);
-          const reqCount = requests.filter(r => r.memberId === m.id).length;
           // Remaining = what's actually left (Actual balance) minus what's
           // already sitting in the future pipeline (approved or pending in
           // months not yet locked) -- this is the number staff see when
@@ -1937,8 +2127,11 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                 </label>
                 <span className={`text-xs flex items-center gap-1 ${m.passcode ? "text-green-600" : "text-slate-600"}`}>{m.passcode ? <Lock size={12} /> : <Unlock size={12} />}{m.mustChangeCode ? <>starter code <strong className="tracking-widest text-slate-800">{m.passcode}</strong></> : m.passcode ? "code set" : "no code"}</span>
                 {m.passcode && <ConfirmButton label="Reset code" confirmLabel="Yes, give a new starter code" className="btn btn-secondary btn-sm" onConfirm={() => giveCodes([m.id])} />}
-                <ConfirmButton label="Remove" confirmLabel={reqCount > 0 ? `Yes, remove (${reqCount} record${reqCount !== 1 ? 's' : ''} deleted)` : "Yes, remove"} className="btn btn-danger btn-sm" onConfirm={() => removeMember(m.id)} />
+{m.leftOn
+                  ? <button onClick={() => bringBack(m.id)} className="btn btn-secondary btn-sm">Cancel last day</button>
+                  : <button onClick={() => setLeavingId(leavingId === m.id ? null : m.id)} aria-expanded={leavingId === m.id} className="btn btn-secondary btn-sm"><LogOut size={13} />Leaving</button>}
               </div>
+              {leavingId === m.id && <LeavingForm member={m} requests={requests} onSave={last => markLeft(m, last)} onCancel={() => setLeavingId(null)} />}
               <div className="bg-white border border-slate-200 rounded-sm overflow-hidden mt-2">
                 <div className="grid grid-cols-[40px_60px_60px_64px_1fr] gap-x-2 px-2 py-1 bg-slate-50 text-xs text-slate-600 ">
                   <span></span>{newRules ? <span title={`Yearly AL entitlement for ${currentYear} (default ${DEFAULT_AL_ENTITLEMENT})`}>Entitled</span> : <span title="Initial Allocation">Initial</span>}<span>Actual</span><span>Ahead</span><span>Left</span>
@@ -1998,6 +2191,20 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
         })}
         {members.length === 0 && <div className="text-sm text-slate-600 text-center py-3">No team members yet.</div>}
       </div>
+      {gone.length > 0 && <div className="border-t border-slate-200 pt-1">
+        <button onClick={() => setShowLeft(v => !v)} aria-expanded={showLeft} className="btn-link">{showLeft ? "Hide" : "Show"} {gone.length} who {gone.length === 1 ? "has" : "have"} left</button>
+        {showLeft && <ul className="divide-y divide-slate-200 border-t border-slate-200">{gone.map(m => {
+          const n = requests.filter(r => r.memberId === m.id).length;
+          return (
+            <li key={m.id} className="px-2 py-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="font-semibold text-slate-800 text-[15px]">{m.name}</span>
+              <span className="text-sm text-slate-600 flex-1">Left {fmtDate(m.leftOn)} {m.leftOn.slice(0, 4)}, {n} record{n !== 1 ? "s" : ""} kept</span>
+              <span className="flex gap-2"><button onClick={() => bringBack(m.id)} className="btn btn-secondary btn-sm">Bring back</button>
+                <ConfirmButton label="Delete" confirmLabel={`Yes, delete all ${n} record${n !== 1 ? "s" : ""}`} className="btn btn-danger btn-sm" onConfirm={() => deleteForGood(m)} /></span>
+            </li>
+          );
+        })}</ul>}
+      </div>}
       <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
         <input value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === "Enter" && addMember()} placeholder="New team member name" maxLength={60} className="flex-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" />
         <div className="flex items-center gap-1"><span className="text-xs text-slate-600">AL</span><input type="number" value={newAl} onChange={e => setNewAl(e.target.value)} className="w-16 border border-slate-200 rounded-sm px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
@@ -2188,7 +2395,7 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
           );
         })}
       </div>
-      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? editRequestError(latest, u) : OFFLINE_ERROR; }} />}
+      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdit(latest, u) : { error: OFFLINE_ERROR }; }} canOverride />}
     </div>
   );
 }

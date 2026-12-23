@@ -61,7 +61,7 @@ export default function RuleBook({ settings, rules, onClose }) {
               </dl>
             </section>
           ))}
-          <p className="text-sm text-slate-500 pt-4 border-t border-slate-100">Something urgent, or a case the rules don't cover? Speak to your manager.</p>
+          <p className="text-sm text-slate-500 pt-4 border-t border-slate-100">Something urgent, or a case the rules don't cover? Speak to your manager, who can allow an exception to the daily limit, keyholder and OFF-day rules.</p>
         </div>
       </div>
     </div>
