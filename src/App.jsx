@@ -75,23 +75,24 @@ function CloudWarningIcon({ size = 24, className = "" }) {
 // OFF intentionally reuses the brand's own pale-sage accent (#98B5A1) since
 // "day off" is the most neutral type; every other type sits off the brand
 // hue so it never reads as UI chrome. All pairs verified >=4.5:1 contrast.
+// bg/ink/line draw the chip; dot is the stronger tone for small marks.
 const LEAVE_TYPES = {
-  A:   { label: "A",   full: "Shift A",           bg: "#FFFFFF", ink: "#2E4A45", line: "#7C9691" },
-  C:   { label: "C",   full: "Shift C",           bg: "#FFFFFF", ink: "#6B4E36", line: "#B39A84" },
-  OFF: { label: "OFF", full: "Day Off",            bg: "#C5DACB", ink: "#1B2E20", line: "#C5DACB" },
-  AL:  { label: "AL",  full: "Annual Leave",       bg: "#1F5F99", ink: "#fff",    line: "#1F5F99" },
-  PH:  { label: "PH",  full: "Public Holiday",     bg: "#A94E0B", ink: "#fff",    line: "#A94E0B" },
-  BL:  { label: "BL",  full: "Birthday Leave",     bg: "#F0D48C", ink: "#3D2C00", line: "#F0D48C" },
-  CCL: { label: "CCL", full: "Child Care Leave",   bg: "#97396F", ink: "#fff",    line: "#97396F" },
-  RO:  { label: "RO",  full: "Time in-lieu Off",   bg: "#4B5563", ink: "#fff",    line: "#4B5563" },
-  GPL: { label: "GPL", full: "Govt-Paid Parental Leave", bg: "#0F766E", ink: "#fff", line: "#0F766E" },
+  A:   { label: "A", full: "Shift A", bg: "#FFFFFF", ink: "#2E4A45", line: "#7C9691", dot: "#2E4A45" },
+  C:   { label: "C", full: "Shift C", bg: "#FFFFFF", ink: "#6B4E36", line: "#B39A84", dot: "#8A6B4F" },
+  OFF: { label: "OFF", full: "Day Off", bg: "#E0EBE3", ink: "#1B2E20", line: "#BCD1C3", dot: "#98B5A1" },
+  AL:  { label: "AL", full: "Annual Leave", bg: "#C3DBF1", ink: "#113A5F", line: "#93BCE0", dot: "#3D7DB8" },
+  PH:  { label: "PH", full: "Public Holiday", bg: "#F8D3B5", ink: "#5A2A05", line: "#E6AE80", dot: "#C8692A" },
+  BL:  { label: "BL", full: "Birthday Leave", bg: "#F8E9B4", ink: "#4A3800", line: "#E0C873", dot: "#C9A227" },
+  CCL: { label: "CCL", full: "Child Care Leave", bg: "#EDC9DE", ink: "#5A1B41", line: "#D69DBD", dot: "#AD4F86" },
+  RO:  { label: "RO", full: "Time in-lieu Off", bg: "#D5DAE1", ink: "#27303D", line: "#AEB7C3", dot: "#667080" },
+  GPL: { label: "GPL", full: "Govt-Paid Parental Leave", bg: "#B2DFD8", ink: "#0B433E", line: "#7FC4B9", dot: "#1F8A7F" },
 };
 // One look for a leave type everywhere: solid for time off, outlined for a
 // working shift (someone who is in), dashed while waiting for approval.
 function typeStyle(type, pending = false) {
-  const t = LEAVE_TYPES[type] || { bg: "#E2E8F0", ink: "#1E293B", line: "#94A3B8" };
+  const t = LEAVE_TYPES[type] || { bg: "#E2E8F0", ink: "#1E293B", line: "#94A3B8", dot: "#64748B" };
   return pending
-    ? { backgroundColor: "#fff", color: "#1E293B", border: `1px dashed ${t.line}` }
+    ? { backgroundColor: "#fff", color: "#1E293B", border: `1px dashed ${t.dot}` }
     : { backgroundColor: t.bg, color: t.ink, border: `1px solid ${t.line}` };
 }
 function TypeChip({ type, children, className = "" }) {
@@ -1513,7 +1514,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               <div className="text-xs font-semibold text-slate-600 mb-1">Leave Balance{nr ? ` · ${startYear}` : ""}</div>
               {nr ? <>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.line }}></span>Annual Leave (AL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.dot }}></span>Annual Leave (AL)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${nr.rangeAl > nr.alLeft ? "text-red-600" : "text-hunter-700"}`}>
                     {nr.alLeft} left{nr.rangeAl > 0 ? ` · using ${nr.rangeAl}` : ""}{nr.rangeAl > nr.alLeft && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1524,7 +1525,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                     : <span className="text-hunter-700">Jan–Jun target met ({nr.util.h1}/{nr.util.h1Target})</span>}
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>Public Holiday (PH)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.dot }}></span>Public Holiday (PH)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${nr.phShort ? "text-red-600" : nr.ph.left >= PH_MAX_HELD ? "text-amber-700" : "text-hunter-700"}`}>
                     {Math.max(nr.ph.left, 0)} available in {MONTH_NAMES[startMonthIdx].slice(0, 3)}{nr.rangePh > 0 ? ` · using ${nr.rangePh}` : ""}{nr.phShort && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1532,7 +1533,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 {nr.ph.left >= PH_MAX_HELD && <div className="text-[11px] text-amber-800 pl-3.5">You're at the {PH_MAX_HELD}-PH maximum. New public holidays are lost until you use some.</div>}
                 {(selectedMember.cclBalance || 0) > 0 && (
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.line }}></span>Child Care Leave (CCL)</span>
+                    <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.dot }}></span>Child Care Leave (CCL)</span>
                     <span className={`text-xs font-semibold flex items-center gap-1 ${nr.cclShort ? "text-red-600" : "text-hunter-700"}`}>
                       {Math.max(nr.ccl.left, 0)} available in {MONTH_NAMES[startMonthIdx].slice(0, 3)}{nr.rangeCcl > 0 ? ` · using ${nr.rangeCcl}` : ""}{nr.cclShort && <><AlertTriangle size={11} />insufficient</>}
                     </span>
@@ -1540,13 +1541,13 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 )}
               </> : <>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.line }}></span>Annual Leave (AL)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.AL.dot }}></span>Annual Leave (AL)</span>
                 <span className={`text-xs font-semibold flex items-center gap-1 ${alDaysInRange > alRemaining ? "text-red-600" : alRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {alRemaining} left{alDaysInRange > 0 ? ` · using ${alDaysInRange}` : ""}{alDaysInRange > alRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>Public Holiday (PH)</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.PH.dot }}></span>Public Holiday (PH)</span>
                 <span className={`text-xs font-semibold flex items-center gap-1 ${phDaysInRange > phRemaining ? "text-red-600" : phRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                   {phRemaining} left{phDaysInRange > 0 ? ` · using ${phDaysInRange}` : ""}{phDaysInRange > phRemaining && <><AlertTriangle size={11} />insufficient</>}
                 </span>
@@ -1554,7 +1555,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               </>}
               {!nr && (selectedMember?.cclBalance || 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.line }}></span>Child Care Leave (CCL)</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.dot }}></span>Child Care Leave (CCL)</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${cclDaysInRange > cclRemaining ? "text-red-600" : cclRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {cclRemaining} left{cclDaysInRange > 0 ? ` · using ${cclDaysInRange}` : ""}{cclDaysInRange > cclRemaining && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1562,7 +1563,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               )}
               {hasGpl(selectedMember) && (
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.line }}></span>Parental Leave (GPL){selectedMember.gplStart && selectedMember.gplEnd ? ` · ${fmtDate(selectedMember.gplStart)}–${fmtDate(selectedMember.gplEnd)}` : ""}</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.dot }}></span>Parental Leave (GPL){selectedMember.gplStart && selectedMember.gplEnd ? ` · ${fmtDate(selectedMember.gplStart)}–${fmtDate(selectedMember.gplEnd)}` : ""}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${gplDaysInRange > gplRemaining ? "text-red-600" : gplRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
                     {gplRemaining} left{gplDaysInRange > 0 ? ` · using ${gplDaysInRange}` : ""}{gplDaysInRange > gplRemaining && <><AlertTriangle size={11} />insufficient</>}
                   </span>
@@ -1915,12 +1916,12 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
             <div key={m.id}>
               <button onClick={() => setOpenId(open ? null : m.id)} aria-expanded={open} className={`w-full text-left px-2 py-2.5 min-h-[48px] hover:bg-slate-50 transition flex flex-wrap gap-y-1 md:grid ${TEAM_GRID} ${open ? "bg-slate-50" : ""}`}>
                 <span className="font-semibold text-slate-800 text-[15px] flex items-center gap-1.5 min-w-0 flex-1 md:flex-none"><span className="truncate">{m.name}</span>{m.isKeyholder && <Key size={14} className="text-amber-600 shrink-0" aria-label="Keyholder" />}{!m.passcode && <Unlock size={14} className="text-amber-700 shrink-0" aria-label="No passcode" />}</span>
-                <span className="hidden md:flex items-center gap-2 text-sm text-slate-700 tabular-nums"><span className="w-[72px]"><b className="font-semibold text-slate-900">{b.alLeft}</b> of {b.alTotal}</span><span className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden"><span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, (b.alLeft / Math.max(b.alTotal, 1)) * 100))}%`, backgroundColor: LEAVE_TYPES.AL.line }}></span></span></span>
+                <span className="hidden md:flex items-center gap-2 text-sm text-slate-700 tabular-nums"><span className="w-[72px]"><b className="font-semibold text-slate-900">{b.alLeft}</b> of {b.alTotal}</span><span className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden"><span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, (b.alLeft / Math.max(b.alTotal, 1)) * 100))}%`, backgroundColor: LEAVE_TYPES.AL.dot }}></span></span></span>
                 {[b.ph, b.hasCcl ? b.ccl : null, b.gpl ? b.gpl.left : null].map((n, k) => <span key={k} className={`hidden md:block text-sm tabular-nums ${n === null ? "text-slate-600" : "text-slate-900 font-semibold"}`}>{n === null ? "–" : n}</span>)}
                 <span className="hidden md:flex flex-wrap gap-x-3">{code}{flags.map(f => <Flag key={f.text} {...f} />)}</span>
                 <ChevronDown size={16} className={`text-slate-500 transition-transform shrink-0 ${open ? "rotate-180" : ""}`} />
                 <span className="md:hidden w-full flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700 tabular-nums">
-                  {[["AL", b.alLeft], ["PH", b.ph], b.hasCcl && ["CCL", b.ccl], b.gpl && ["GPL", b.gpl.left]].filter(Boolean).map(([t, n]) => <span key={t} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[t].line }}></span>{t} <b className="font-semibold text-slate-900">{n}</b></span>)}
+                  {[["AL", b.alLeft], ["PH", b.ph], b.hasCcl && ["CCL", b.ccl], b.gpl && ["GPL", b.gpl.left]].filter(Boolean).map(([t, n]) => <span key={t} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[t].dot }}></span>{t} <b className="font-semibold text-slate-900">{n}</b></span>)}
                 </span>
                 {(code || flags.length > 0) && <span className="md:hidden w-full flex flex-wrap gap-x-3">{code}{flags.map(f => <Flag key={f.text} {...f} />)}</span>}
               </button>
@@ -1943,7 +1944,7 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                   <span></span>{newRules ? <span title={`Yearly AL entitlement for ${currentYear} (default ${DEFAULT_AL_ENTITLEMENT})`}>Entitled</span> : <span title="Initial Allocation">Initial</span>}<span>Actual</span><span>Ahead</span><span>Left</span>
                 </div>
                 <div className="grid grid-cols-[40px_60px_60px_64px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 ">
-                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.line }}></span>AL</span>
+                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.AL.dot }}></span>AL</span>
                   <input type="number" min="0" aria-label={`${m.name} AL ${newRules ? `entitlement ${currentYear}` : "initial allocation"}`} value={alEntitlementOf(m, currentYear)} onChange={e => updateAlBal(m.id, e.target.value)} className={inp} title={newRules ? `Yearly AL entitlement for ${currentYear}` : "Initial Allocation — the target staff plan against"} />
                   <input type="number" min="0" aria-label={`${m.name} AL actual`} value={alActual} onChange={e => updateAlActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
                   <span className={alOver ? "text-red-500 font-semibold" : "text-slate-600"} title="Approved or pending AL in months not yet locked">{alPlanned}</span>
@@ -1958,14 +1959,14 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                 )}
                 {newRules ? (
                   <div className="grid grid-cols-[44px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 ">
-                    <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>PH</span>
+                    <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.dot }}></span>PH</span>
                     <span className={phRow.shortfall > 0 ? "text-red-500 font-semibold" : phRow.left >= PH_MAX_HELD ? "text-amber-700 font-semibold" : "text-slate-600"}>
                       Automatic · {phRow.shortfall > 0 ? `${phRow.shortfall} over in ${MONTH_NAMES[planMonthIdx]}` : `${phRow.left} available in ${MONTH_NAMES[planMonthIdx]}`}{phRow.left >= PH_MAX_HELD ? ` (at the ${PH_MAX_HELD} max)` : ""}
                     </span>
                   </div>
                 ) : (
                 <div className="grid grid-cols-[40px_60px_60px_64px_1fr] gap-x-2 items-center px-2 py-1.5 text-xs border-t border-slate-100 ">
-                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.line }}></span>PH</span>
+                  <span className="flex items-center gap-1 font-medium text-slate-600"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES.PH.dot }}></span>PH</span>
                   <input type="number" value={m.phBalance || 0} onChange={e => updatePhBal(m.id, e.target.value)} className={inp} title="Initial Allocation — the target staff plan against" />
                   <input type="number" value={phActualOf(m)} onChange={e => updatePhActual(m.id, e.target.value)} className={inp} title="Actual balance — your own running number, unaffected by planning" />
                   <span className={phOver ? "text-red-500 font-semibold" : "text-slate-600"} title="Approved or pending PH in months not yet locked">{phPlanned}</span>
@@ -1974,13 +1975,13 @@ function TeamPanel({ members, updateMembers, requests, updateRequests, cclUsed, 
                 )}
               </div>
               <div className="flex items-center gap-1.5 text-xs mt-3">
-                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.line }}></span>
+                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.CCL.dot }}></span>
                 <span className="text-slate-600 font-medium">CCL:</span>
                 <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                 {(m.cclBalance || 0) > 0 ? <span className="text-slate-700 font-medium">{cr} {newRules ? `available in ${MONTH_NAMES[planMonthIdx]} (of ${m.cclBalance || 0} a year)` : "left"}</span> : <span className="text-slate-600">days a year. Leave at 0 if not eligible.</span>}
               </div>
               <div className="flex items-center gap-1.5 text-xs mt-2 flex-wrap">
-                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.line }}></span>
+                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.dot }}></span>
                 <span className="text-slate-600 font-medium" title="Govt-Paid Parental Leave — leave at 0 for anyone not entitled">GPL:</span>
                 <input type="number" min="0" value={m.gplBalance || 0} onChange={e => updateGpl(m.id, { gplBalance: Math.max(0, Number(e.target.value) || 0) })} className={inp} />
                 {hasGpl(m) && <>
