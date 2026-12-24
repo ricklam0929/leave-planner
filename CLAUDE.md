@@ -41,6 +41,10 @@ Vite + React 19, no router, no state library. Almost the entire app — every vi
 
 **Parental leave:** `PL` and `SPL` replaced `GPL`; old `GPL` rows are read as `PL` (`withParentalTypes`). Per-member totals live in `gplBalance` (PL) and `splBalance`, in working days, with one shared window `gplStart`/`gplEnd`. They, and OFF/PH days joined to them (`parentalRestDays`), don't take a place in the daily limit (`takesPlace(row, allRows)`) but do count as away (`countsAsLeave`).
 
+The OFF minimum and maximum skip those days too (`withoutParental`).
+
+**Public holidays:** what a PH label does is decided by `phKinds(labels)`: `earn`, `none` or `closed` (store shut: no PH day earned or used, no daily limit, keyholder or gap checks). A label's own `ph` field wins; otherwise the first Chinese New Year label of a year is `closed` and a Monday after a Sunday holiday is `none`.
+
 **Excel report:** `src/report.js`, loaded on demand, using `write-excel-file`.
 
 **Domain model:** A "leave request" is one row per person per date (not a date range) with a `type` from `LEAVE_TYPES` (`A`/`C` = working shifts, `OFF`, `AL`, `PH`, `BL`, `CCL`, `RO`, `PL`, `SPL`) and a `status` (`pending`/approved/`rejected`). Shift codes (`SHIFT_CODES`) represent presence, not absence, and are excused from keyholder-overlap checks. The calendar shows `NUM_MONTHS` (2) months at once starting from `baseMonth`; `LOCK_DAY` (18th) and `REPORT_DAY` (15th) drive the monthly lock/report cycle via `isMonthLocked`/`buildLockedSet`. Balances (AL/PH/CCL used) are derived on the fly from `requests`, not stored.

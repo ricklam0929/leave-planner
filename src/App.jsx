@@ -160,6 +160,32 @@ function fmtTs(iso) { if (!iso) return null; const d = new Date(iso); return `${
 function fmtDate(iso) { if (!iso) return ""; const d = parseDateStr(iso); if (isNaN(d.getTime())) return iso; return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0,3)}`; }
 // "PH", "PH - Christmas Day", "PH: Labour Day" -- but not "Photoshoot".
 function isPHLabel(text) { return typeof text === "string" && /^\s*PH(?![A-Za-z])/i.test(text); }
+// What each PH label does for PH balances, by date: "earn" gives everyone a PH
+// day, "none" is a holiday that gives none, and "closed" is a day the store
+// doesn't open: no PH day earned, none used, and no daily places. The manager
+// can set it per label (`ph`). Otherwise the first day of Chinese New Year is
+// closed, and a Monday labelled because the holiday fell on Sunday gives none.
+const PH_KINDS = { earn: "Gives a PH day", none: "No PH day", closed: "Store closed, no PH day" };
+const phKindCache = new WeakMap();
+function phKinds(labels) {
+  if (!labels) return new Map();
+  let kinds = phKindCache.get(labels);
+  if (kinds) return kinds;
+  kinds = new Map();
+  const ph = labels.filter(l => l.date && isPHLabel(l.text)).sort((a, b) => a.date.localeCompare(b.date));
+  const cnyYears = new Set();
+  ph.forEach(l => {
+    const year = l.date.slice(0, 4), cny = /chinese new year|lunar new year|\bcny\b/i.test(l.text) && !/\beve\b/i.test(l.text);
+    let kind = "earn";
+    if (cny && !cnyYears.has(year)) { kind = "closed"; cnyYears.add(year); }
+    else if (parseDateStr(l.date).getDay() === 1 && ph.some(x => x.date === addDaysStr(l.date, -1))) kind = "none";
+    if (l.ph || !kinds.has(l.date)) kinds.set(l.date, l.ph || kind);
+  });
+  phKindCache.set(labels, kinds);
+  return kinds;
+}
+function isClosedDay(labels, date) { return phKinds(labels).get(date) === "closed"; }
+function phDaysEarned(labels, year) { return phEarnedByMonth(labels, year).reduce((a, b) => a + b, 0); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
 function getLabelInk(text) { return isPHLabel(text) ? "#2B2000" : "#fff"; }
 function getLabelBg(text) { return isPHLabel(text) ? "rgba(232,177,77,0.1)" : "rgba(124,58,237,0.08)"; }
@@ -210,6 +236,22 @@ function countsAsLeave(r) { return r.status !== "rejected" && !SHIFT_CODES.inclu
 // Days that belong to someone's PL or SPL without being PL/SPL themselves: OFF
 // and PH days joined to it with nothing else in between. Kept per list, since
 // lists are never changed in place.
+// `parentalDates` is all of one member's dates (Map date -> type) in such leave.
+function parentalDates(types) {
+  const dates = new Set();
+  types.forEach((type, date) => {
+    if (!PARENTAL_FIELDS[type]) return;
+    dates.add(date);
+    for (const step of [-1, 1]) for (let d = addDaysStr(date, step); ["OFF", "PH"].includes(types.get(d)); d = addDaysStr(d, step)) dates.add(d);
+  });
+  return dates;
+}
+// The OFF rules don't apply to PL and SPL, so those days are left out of the
+// count and end a stretch, as if nothing were entered.
+function withoutParental(types) {
+  const skip = parentalDates(types);
+  return skip.size ? new Map([...types].filter(([d]) => !skip.has(d))) : types;
+}
 const parentalRestCache = new WeakMap();
 function parentalRestDays(requests) {
   let days = parentalRestCache.get(requests);
@@ -217,10 +259,7 @@ function parentalRestDays(requests) {
   days = new Set();
   const byMember = new Map();
   requests.forEach(r => { if (r.status !== "rejected") { if (!byMember.has(r.memberId)) byMember.set(r.memberId, new Map()); byMember.get(r.memberId).set(r.date, r.type); } });
-  byMember.forEach((types, id) => types.forEach((type, date) => {
-    if (!PARENTAL_FIELDS[type]) return;
-    for (const step of [-1, 1]) for (let d = addDaysStr(date, step); ["OFF", "PH"].includes(types.get(d)); d = addDaysStr(d, step)) days.add(`${id}|${d}`);
-  }));
+  byMember.forEach((types, id) => parentalDates(types).forEach(d => days.add(`${id}|${d}`)));
   parentalRestCache.set(requests, days);
   return days;
 }
@@ -270,9 +309,8 @@ function alUtilization(requests, m, year) {
 }
 // Public holidays earned per month (Jan..Dec), from the calendar's PH labels.
 function phEarnedByMonth(labels, year) {
-  const dates = new Set((labels || []).filter(l => isPHLabel(l.text) && l.date?.startsWith(`${year}-`)).map(l => l.date));
   const earned = Array(12).fill(0);
-  dates.forEach(d => { earned[Number(d.slice(5, 7)) - 1]++; });
+  phKinds(labels).forEach((kind, d) => { if (kind === "earn" && d.startsWith(`${year}-`)) earned[Number(d.slice(5, 7)) - 1]++; });
   return earned;
 }
 // CCL from 2027 is earned through the year rather than all on 1 Jan: by
@@ -301,7 +339,7 @@ function creditLedger(earned, useDates, year, cap = Infinity) {
 // Months (0-11) where adding new requests creates or deepens a shortfall.
 function shortfallIntroduced(before, after) { return after.map((r, i) => (r.shortfall > before[i].shortfall ? i : -1)).filter(i => i >= 0); }
 function memberPhLedger(requests, labels, memberId, year, extraDates = []) {
-  const dates = memberYearRequests(requests, memberId, "PH", year).map(r => r.date).concat(extraDates);
+  const dates = memberYearRequests(requests, memberId, "PH", year).map(r => r.date).concat(extraDates).filter(d => !isClosedDay(labels, d));
   return creditLedger(phEarnedByMonth(labels, year), dates, year, PH_MAX_HELD);
 }
 // One member's balances for the year being planned, as shown to them and in
@@ -358,11 +396,12 @@ function stretchAround(date, has) {
 function minOffFor(days) { return Math.floor(days / 7) * OFF_PER_WEEK; }
 function sevenDayRuleError(requests, member, entries, before = null) {
   const typesOf = rs => new Map(rs.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
-  const types = typesOf(requests), was = before && typesOf(before);
-  entries.forEach(e => types.set(e.date, e.type));
+  const all = typesOf(requests), was = before && typesOf(before);
+  entries.forEach(e => all.set(e.date, e.type));
+  const types = withoutParental(all);
   const done = new Set();
   for (const e of entries) {
-    if (done.has(e.date)) continue;
+    if (done.has(e.date) || !types.has(e.date)) continue;
     const days = stretchAround(e.date, d => types.has(d));
     days.forEach(d => done.add(d));
     const count = map => days.filter(d => map.get(d) === "OFF").length;
@@ -388,19 +427,21 @@ function keyholderClashError(requests, members, member, entries) {
 // shifts doesn't get round it.
 const OFF_PER_WEEK = 2;
 function maxOffFor(days) { return Math.ceil(days / 7) * OFF_PER_WEEK; }
+const PARENTAL_NOTE = "PL and SPL have no minimum or maximum OFF days. Still mark days off as OFF, or each one uses up a PL or SPL day.";
 function offRangeText(days) {
   const min = minOffFor(days), max = maxOffFor(days);
   return min === max ? `Needs ${min}.` : min ? `Needs ${min} to ${max}.` : `Up to ${max} allowed.`;
 }
 function offCapError(requests, member, entries, before = null) {
   const wasOff = new Set((before || []).filter(r => r.memberId === member.id && r.status !== "rejected" && r.type === "OFF").map(r => r.date));
-  const offDates = entries.filter(e => e.type === "OFF").map(e => e.date);
+  const all = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
+  entries.forEach(e => all.set(e.date, e.type));
+  const types = withoutParental(all);
+  const offDates = entries.filter(e => e.type === "OFF" && types.has(e.date)).map(e => e.date);
   if (!offDates.length) return null;
-  const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
-  entries.forEach(e => types.set(e.date, e.type));
   // An edit's days needn't be next to each other, so only a new request is
   // also measured on its own.
-  const stretches = before ? [] : [entries.map(e => e.date).sort()];
+  const stretches = before ? [] : [entries.map(e => e.date).filter(d => types.has(d)).sort()];
   offDates.forEach(d => stretches.push(stretchAround(d, x => types.has(x) && !SHIFT_CODES.includes(types.get(x))), stretchAround(d, x => types.has(x))));
   for (const days of stretches) {
     const off = days.filter(d => types.get(d) === "OFF").length;
@@ -420,23 +461,23 @@ function phDayError(labels, entries) {
 function listDates(dates) { return `${dates.slice(0, 3).map(fmtDate).join(", ")}${dates.length > 3 ? ` and ${dates.length - 3} more` : ""}`; }
 // Daily limit: once that many people have leave on a date (pending or
 // approved; working shifts don't count) it takes no more.
-function dayFullError(requests, settings, member, entries, before) {
+function dayFullError(requests, settings, labels, member, entries, before) {
   const max = settings.maxSlotsPerDay;
   const own = r => r.memberId === member.id;
   const after = [...requests, ...entries.map(e => ({ ...e, memberId: member.id }))];
   // Days on which this member takes a place now but didn't before. An edit can
   // do that to a neighbouring OFF too, when the PL beside it is changed.
   const had = new Set((before || requests).filter(r => own(r) && takesPlace(r, before || requests)).map(r => r.date));
-  const full = after.filter(r => own(r) && !had.has(r.date) && takesPlace(r, after) && requests.filter(x => !own(x) && x.date === r.date && takesPlace(x, requests)).length >= max).map(r => r.date).sort();
+  const full = after.filter(r => own(r) && !had.has(r.date) && !isClosedDay(labels, r.date) && takesPlace(r, after) && requests.filter(x => !own(x) && x.date === r.date && takesPlace(x, requests)).length >= max).map(r => r.date).sort();
   return full.length ? `Already ${max} people on leave on: ${listDates(full)}. That day is full — no more requests.` : null;
 }
 // Two leave days (shifts excluded) exactly 2 days apart with nothing recorded
 // for the day in between: that lone unaccounted day is what's being flagged.
-function dayGapError(requests, member, entries) {
+function dayGapError(requests, labels, member, entries) {
   const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
   entries.forEach(e => types.set(e.date, e.type));
   const isLeave = d => types.has(d) && !SHIFT_CODES.includes(types.get(d));
-  const gaps = entries.filter(e => !SHIFT_CODES.includes(e.type) && [-1, 1].some(k => isLeave(addDaysStr(e.date, 2 * k)) && !types.has(addDaysStr(e.date, k)))).map(e => e.date);
+  const gaps = entries.filter(e => !SHIFT_CODES.includes(e.type) && [-1, 1].some(k => isLeave(addDaysStr(e.date, 2 * k)) && !types.has(addDaysStr(e.date, k)) && !isClosedDay(labels, addDaysStr(e.date, k)))).map(e => e.date);
   return gaps.length ? `Leaves a one-day gap for this member on: ${listDates(gaps)}. Request the gap day too, or mark it as a working shift (A/C).` : null;
 }
 // Someone who has left keeps their history but can't be picked or booked
@@ -447,11 +488,12 @@ function leftError(member, entries) {
 }
 // Roster rules the manager may override, with a reason. Balances, public
 // holidays and double bookings aren't here: those stay firm for everyone.
-function rosterProblems({ requests, members, settings }, member, entries, { newLeave = entries, before = null } = {}) {
+function rosterProblems({ requests, members, labels, settings }, member, entries, { newLeave = entries, before = null } = {}) {
+  const open = e => !isClosedDay(labels, e.date);
   return [
-    ["full", dayFullError(requests, settings, member, entries, before)],
-    ["keyholder", keyholderClashError(requests, members, member, newLeave)],
-    ["gap", dayGapError(requests, member, newLeave)],
+    ["full", dayFullError(requests, settings, labels, member, entries, before)],
+    ["keyholder", keyholderClashError(requests, members, member, newLeave.filter(open))],
+    ["gap", dayGapError(requests, labels, member, newLeave)],
     ["offcap", offCapError(requests, member, entries, before)],
     ["seven", sevenDayRuleError(requests, member, entries, before)],
   ].filter(([, text]) => text).map(([rule, text]) => ({ rule, text }));
@@ -493,9 +535,10 @@ function rosterIssues({ requests, members, labels, settings }, from) {
   byDate.forEach((rs, date) => {
     if (date < from) return;
     const away = rs.filter(countsAsLeave);
-    const placed = away.filter(r => takesPlace(r, live));
+    const closed = isClosedDay(labels, date);
+    const placed = closed ? [] : away.filter(r => takesPlace(r, live));
     if (placed.length > settings.maxSlotsPerDay) add("full", date, `${placed.length} people off, limit ${settings.maxSlotsPerDay}: ${placed.map(r => nameOf(r.memberId)).join(", ")}`, placed);
-    const keys = away.filter(r => members.find(m => m.id === r.memberId)?.isKeyholder);
+    const keys = closed ? [] : away.filter(r => members.find(m => m.id === r.memberId)?.isKeyholder);
     if (new Set(keys.map(r => r.memberId)).size > 1) add("keyholder", date, `Keyholders off together: ${keys.map(r => nameOf(r.memberId)).join(", ")}`, keys);
     rs.filter(r => !phDayTypeOk(labels, date, r.type)).forEach(r => add("ph", date, `${nameOf(r.memberId)} has ${r.type} on a public holiday, should be PH`, [r]));
     new Set(rs.map(r => r.memberId)).forEach(id => { const mine = rs.filter(r => r.memberId === id); if (mine.length > 1) add("double", date, `${nameOf(id)} is booked twice: ${mine.map(r => r.type).join(" and ")}`, mine); });
@@ -504,9 +547,10 @@ function rosterIssues({ requests, members, labels, settings }, from) {
     const mine = new Map(live.filter(r => r.memberId === m.id).map(r => [r.date, r]));
     if (!mine.size) return;
     const isLeave = r => r && !SHIFT_CODES.includes(r.type);
+    const counted = withoutParental(new Map([...mine].map(([d, r]) => [d, r.type])));
     const runs = has => {
       const out = [];
-      [...mine.keys()].sort().filter(d => has(mine.get(d))).forEach(d => { const run = out[out.length - 1]; if (run && addDaysStr(run[run.length - 1], 1) === d) run.push(d); else out.push([d]); });
+      [...counted.keys()].sort().filter(d => has(mine.get(d))).forEach(d => { const run = out[out.length - 1]; if (run && addDaysStr(run[run.length - 1], 1) === d) run.push(d); else out.push([d]); });
       return out.filter(run => run[run.length - 1] >= from);
     };
     const span = days => (days.length > 1 ? `${fmtDate(days[0])} to ${fmtDate(days[days.length - 1])}` : fmtDate(days[0]));
@@ -520,7 +564,7 @@ function rosterIssues({ requests, members, labels, settings }, from) {
       .forEach(days => add("seven", days[0], `${m.name} has ${offIn(days).length} OFF in ${days.length} days (${span(days)}), needs at least ${minOffFor(days.length)}`, days.map(d => mine.get(d))));
     mine.forEach((r, d) => {
       const mid = addDaysStr(d, 1), next = mine.get(addDaysStr(d, 2));
-      if (mid >= from && isLeave(r) && isLeave(next) && !mine.has(mid)) add("gap", mid, `${m.name} is off either side of ${fmtDate(mid)}, with nothing entered that day`, [r, next]);
+      if (mid >= from && isLeave(r) && isLeave(next) && !mine.has(mid) && !isClosedDay(labels, mid)) add("gap", mid, `${m.name} is off either side of ${fmtDate(mid)}, with nothing entered that day`, [r, next]);
     });
     new Set([...mine.keys()].filter(d => d >= from).map(d => Number(d.slice(0, 4)))).forEach(y => {
       const latest = t => [...mine.values()].filter(r => r.type === t && r.date >= from && r.date.startsWith(`${y}-`)).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -890,7 +934,7 @@ export default function App() {
 
       {selectedDay && <DayModal dateStr={selectedDay} requests={requests} members={members} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} lockedSet={lockedSet} lockedRanges={lockedRanges} onClose={() => { setSelectedDay(null); setSelectedMemberId(null); }} onSelectMember={id => setSelectedMemberId(id)} selectedMemberId={selectedMemberId} alUsed={alUsed} phUsed={phUsed} cclUsed={cclUsed} allRequests={requests} currentYear={currentYear} onRequestLeave={startRequest} managerAuthed={managerAuthed} me={meMember} refresh={refresh} showToast={showToast} />}
       {showRequestModal && <RequestModal members={activeMembers} updateMembers={updateMembers} requests={requests} labels={labels} settings={settings} lockedSet={lockedSet} managerAuthed={managerAuthed} me={meMember} onSwitchUser={() => switchUser("request")} onClose={() => { setShowRequestModal(false); setRequestDefaultDate(null); }} refresh={refresh} onShowRules={() => setShowRules(true)} onSubmit={addBooking} defaultDate={requestDefaultDate} />}
-      {showRules && <RuleBook settings={settings} rules={{ LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, OFF_PER_WEEK }} onClose={() => setShowRules(false)} />}
+      {showRules && <RuleBook settings={settings} rules={{ phDays: phDaysEarned(labels, planYear), LOCK_DAY, PH_MAX_HELD, AL_H1_TARGET, DEFAULT_AL_ENTITLEMENT, OFF_PER_WEEK }} onClose={() => setShowRules(false)} />}
       {showWhoAmI && <WhoAmIModal members={activeMembers} updateMembers={updateMembers} onPick={pickMe} onClose={() => { setShowWhoAmI(false); whoAmIThen.current = null; }} current={me} />}
 
       {toast && <div className={`reduced-motion-fade fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-sm shadow-lg z-[70] flex items-center gap-3 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${toastExiting ? "opacity-0 translate-y-1" : "opacity-100 translate-y-0 motion-safe:animate-[fadeIn_200ms_ease-out]"}`}>
@@ -1035,6 +1079,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
     for (const r of requests) { const a = map.get(r.date); if (a) a.push(r); else map.set(r.date, [r]); }
     return map;
   }, [requests]);
+  const closedDays = useMemo(() => new Set([...phKinds(labels)].filter(([, k]) => k === "closed").map(([d]) => d)), [labels]);
   const labelsByDate = useMemo(() => {
     const map = new Map();
     for (const l of labels) { const a = map.get(l.date); if (a) a.push(l); else map.set(l.date, [l]); }
@@ -1044,7 +1089,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   const prevMonth = () => { if (mobileIdx > 0) setMobileIdx(mobileIdx - 1); else { shiftMonths(-NUM_MONTHS); setMobileIdx(NUM_MONTHS - 1); } };
   const nextMonth = () => { if (mobileIdx < NUM_MONTHS - 1) setMobileIdx(mobileIdx + 1); else { shiftMonths(NUM_MONTHS); setMobileIdx(0); } };
   const shownMonth = months[mobileIdx];
-  const cellProps = { requests, requestsByDate, members, settings, labelsByDate, lockedSet, onDayClick };
+  const cellProps = { requests, requestsByDate, members, settings, labelsByDate, closedDays, lockedSet, onDayClick };
 
   // On a phone the calendar comes first and the person's own card after it;
   // from lg up the card sits on top, where it no longer pushes the grid away.
@@ -1092,7 +1137,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
   );
 }
 
-const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDate, members, settings, labelsByDate, lockedSet, onDayClick }) {
+const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDate, members, settings, labelsByDate, closedDays, lockedSet, onDayClick }) {
   const weeks = getMonthGrid(year, month);
   const today = todayStr();
   const monthLocked = isMonthLocked(year, month);
@@ -1116,7 +1161,8 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
           // Slots = pending + approved leave (working shifts A/C don't take one).
           const used = allDayReqs.filter(r => takesPlace(r, requests)).length;
           const max = settings.maxSlotsPerDay;
-          const full = used >= max;
+          const closed = closedDays.has(dateStr);
+          const full = !closed && used >= max;
           const isToday = dateStr === today;
           const dayLabels = labelsByDate.get(dateStr) || [];
           const cellLocked = isDateLocked(dateStr, lockedSet);
@@ -1141,14 +1187,14 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
 
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
-              aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${used} of ${max} slots used${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
+              aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${closed ? "store closed" : `${used} of ${max} slots used`}${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
               className={`text-left border-b border-r border-slate-100 p-0.5 sm:p-1.5 min-h-[104px] sm:min-h-[116px] min-w-0 flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
                 <div className={`px-0.5 text-[13px] font-semibold ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-600" : "text-slate-700"}`}>
                   {date.getDate()}
                 </div>
-                {inMonth && <span className={`text-[11px] px-0.5 tabular-nums ${full ? "text-red-700 font-semibold" : "text-slate-600"}`}>{full ? "Full" : `${used}/${max}`}</span>}
+                {inMonth && <span className={`text-[11px] px-0.5 tabular-nums ${full ? "text-red-700 font-semibold" : "text-slate-600"}`}>{closed ? "Closed" : full ? "Full" : `${used}/${max}`}</span>}
               </div>
 
               {/* Label chips — bumped from 9px to 10px min */}
@@ -1293,6 +1339,7 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
   byDate.set(request.date, request);
   const rows = stretchAround(request.date, d => byDate.has(d)).map(d => byDate.get(d));
   const typeOf = r => picked[r.id] ?? r.type;
+  const parental = rows.some(r => PARENTAL_FIELDS[typeOf(r)]);
   const off = rows.filter(r => typeOf(r) === "OFF").length, min = minOffFor(rows.length), max = maxOffFor(rows.length);
   const here = useRef(null);
   useEffect(() => { here.current?.scrollIntoView({ block: "nearest" }); }, []);
@@ -1336,7 +1383,8 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
                 );
               })}
             </ul>
-            {rows.length > 2 && <p className={`text-xs mt-1.5 ${off < min || off > max ? "text-amber-800 font-medium" : "text-slate-600"}`}>{off} OFF in {rows.length} days. {offRangeText(rows.length)}</p>}
+            {rows.length > 2 && !parental && <p className={`text-xs mt-1.5 ${off < min || off > max ? "text-amber-800 font-medium" : "text-slate-600"}`}>{off} OFF in {rows.length} days. {offRangeText(rows.length)}</p>}
+            {parental && <p className="text-xs mt-1.5 text-slate-600">{PARENTAL_NOTE}</p>}
           </div>
           <label className="block text-xs font-medium text-slate-600">Reason for {fmtDate(request.date)} (optional)
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm font-normal text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></label>
@@ -1353,7 +1401,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
   const dayRequests = requests.filter(r => r.date === dateStr);
   const dayLabels = (labels || []).filter(l => l.date === dateStr);
   const slotsUsed = dayRequests.filter(r => takesPlace(r, allRequests)).length;
-  const full = slotsUsed >= settings.maxSlotsPerDay;
+  const full = !isClosedDay(labels, dateStr) && slotsUsed >= settings.maxSlotsPerDay;
   const date = parseDateStr(dateStr);
   const dateYear = date.getFullYear();
   const niceDate = `${DAY_NAMES[(date.getDay() + 6) % 7]}, ${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
@@ -1541,6 +1589,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     setDayTypes(p => Object.fromEntries(Object.entries(p).filter(([d]) => weekdayOf(d) !== w)));
   }
   const withThis = [...requests, ...range.map(d => ({ memberId, date: d, type: getType(d) }))];
+  const parentalInRange = range.some(d => PARENTAL_FIELDS[getType(d)]);
   const offInRange = range.filter(d => getType(d) === "OFF").length;
 
   const alDaysInRange = range.filter(d => getType(d) === "AL").length;
@@ -1608,7 +1657,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     if (dupes.length) return `This member already has an entry on: ${listDates(dupes)}.`;
     const ruleErr = leftError(selectedMember, entries) || phDayError(labels, entries) || leaveBalanceError(requests, labels, selectedMember, entries);
     if (ruleErr) return ruleErr;
-    const found = rosterProblems({ requests, members, settings }, selectedMember, entries);
+    const found = rosterProblems({ requests, members, labels, settings }, selectedMember, entries);
     if (found.length && !managerAuthed) return found[0].text;
     // Only what was shown on screen can be allowed; anything new is shown first.
     const allowed = found.length > 0 && allowReason && found.every(f => shownProblems.some(x => x.text === f.text));
@@ -1784,7 +1833,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 {range.map(d => {
                   const date = parseDateStr(d);
                   const dLocked = isDateLocked(d, lockedSet);
-                  const dFull = takesPlace({ memberId, date: d, type: getType(d) }, withThis) && requests.filter(r => r.date === d && r.memberId !== memberId && takesPlace(r, requests)).length >= settings.maxSlotsPerDay;
+                  const dFull = !isClosedDay(labels, d) && takesPlace({ memberId, date: d, type: getType(d) }, withThis) && requests.filter(r => r.date === d && r.memberId !== memberId && takesPlace(r, requests)).length >= settings.maxSlotsPerDay;
                   const dLabels = (labels || []).filter(l => l.date === d);
                   return (
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : dFull ? "bg-slate-100" : ""}`}>
@@ -1803,7 +1852,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
-              {range.length > 2 && <p className={`text-xs mt-1.5 ${offInRange < minOffFor(range.length) || offInRange > maxOffFor(range.length) ? "text-amber-800 font-medium" : "text-slate-600"}`}>{offInRange} OFF in {range.length} days. {offRangeText(range.length)}</p>}
+              {parentalInRange && <p className="text-xs mt-1.5 text-slate-600">{PARENTAL_NOTE}</p>}
+              {range.length > 2 && !parentalInRange && <p className={`text-xs mt-1.5 ${offInRange < minOffFor(range.length) || offInRange > maxOffFor(range.length) ? "text-amber-800 font-medium" : "text-slate-600"}`}>{offInRange} OFF in {range.length} days. {offRangeText(range.length)}</p>}
               <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Every full 7 days needs at least 2, on any days of the leave. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
@@ -1987,7 +2037,7 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
       const day = d => new Date(`${d.slice(0, 10)}T00:00:00Z`);
       const requestRows = mr.map(r => [day(r.date), DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7], members.find(m => m.id === r.memberId)?.name || "Unknown", `${r.type} - ${LEAVE_TYPES[r.type]?.full || ""}`,
         r.status === "pending" ? "Waiting for approval" : r.status === "rejected" ? "Rejected" : "Approved", r.reason || "", r.override ? `Allowed: ${r.override.reason}` : r.rejectReason || "", r.createdAt ? day(toDateStr(new Date(r.createdAt))) : ""]);
-      await downloadReport({ year, month, monthName: MONTH_NAMES[month], people, requests: mr.map(r => ({ ...r, noPlace: !takesPlace(r, requests) })), labels: labels.map(l => ({ ...l, isPH: isPHLabel(l.text) })), limit: settings.maxSlotsPerDay, types: LEAVE_TYPES, balances, requestRows });
+      await downloadReport({ year, month, monthName: MONTH_NAMES[month], people, requests: mr.map(r => ({ ...r, noPlace: !takesPlace(r, requests) || isClosedDay(labels, r.date) })), labels: labels.map(l => ({ ...l, isPH: isPHLabel(l.text) })), limit: settings.maxSlotsPerDay, types: LEAVE_TYPES, balances, requestRows });
     } catch (e) { console.error(e); showToast("Couldn't make the report. Please check your connection and try again."); }
     setExporting(false);
   }
@@ -2095,7 +2145,7 @@ function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUse
   function addMember() {
     if (!newName.trim()) return;
     const nowYM = new Date().getFullYear() + "-" + pad(new Date().getMonth() + 1);
-    const phCount = labels.filter(l => isPHLabel(l.text) && l.date >= nowYM + "-01").length;
+    const phCount = [...phKinds(labels)].filter(([d, k]) => k === "earn" && d >= nowYM + "-01").length;
     const al = Number(newAl) || 0;
     const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: newName.trim(), alBalance: al, phBalance: phCount, cclBalance: 0, alActual: al, phActual: phCount, isKeyholder: false, passcode: starterCode(), mustChangeCode: true, order: allMembers.length, ...(newRules ? { alEntitlements: { [currentYear]: al } } : {}) };
     updateMembers(ms => [...ms, m]); setNewName(""); setNewAl(DEFAULT_AL_ENTITLEMENT);
@@ -2308,10 +2358,10 @@ function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUse
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
         <p className="text-xs text-slate-600 flex-1">PH balance is set to remaining PH days in the year (based on PH labels from this month onwards) when a member is added.</p>
         <ConfirmButton
-          label="Reset all PH to 11"
+          label="Reset all PH to 10"
           confirmLabel="Yes, reset all"
           className="btn btn-secondary btn-sm"
-          onConfirm={() => updateMembers(ms => ms.map(m => ({ ...m, phBalance: 11 })))}
+          onConfirm={() => updateMembers(ms => ms.map(m => ({ ...m, phBalance: 10 })))}
         />
       </div>
       )}
@@ -2324,6 +2374,8 @@ function LabelsPanel({ labels, updateLabels }) {
   const [labelDate, setLabelDate] = useState(todayStr());
   const [labelText, setLabelText] = useState("");
   const isph = isPHLabel(labelText);
+  const kinds = phKinds(labels);
+  const phYears = [...new Set([...kinds.keys()].map(d => Number(d.slice(0, 4))))].filter(usesNewRules).sort();
   function addLabel() {
     if (!labelText.trim() || !labelDate) return;
     const text = labelText.trim();
@@ -2339,7 +2391,8 @@ function LabelsPanel({ labels, updateLabels }) {
   return (
     <div>
       <div className="panel-title mb-1">Calendar Labels</div>
-      <p className="text-xs text-slate-600 mb-3">Labels starting with the word <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar, and from {RULES_FROM_YEAR} each one gives everyone a PH day. All other labels are Event labels.</p>
+      <p className="text-xs text-slate-600 mb-3">Labels starting with the word <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar, and from {RULES_FROM_YEAR} each one gives everyone a PH day unless you choose otherwise below. All other labels are Event labels.</p>
+      {phYears.length > 0 && <p className="text-sm text-slate-800 bg-hunter-50 border border-hunter-200 rounded-sm px-3 py-2 mb-3">{phYears.map(y => `${y}: ${phDaysEarned(labels, y)} PH days for each person`).join(". ")}.</p>}
       <div className="flex flex-wrap items-end gap-2 mb-3">
         <div><label className="text-xs font-medium text-slate-600">Date</label><input type="date" value={labelDate} onChange={e => setLabelDate(e.target.value)} className={cls} /></div>
         <div className="flex-1 min-w-[160px]">
@@ -2349,15 +2402,15 @@ function LabelsPanel({ labels, updateLabels }) {
         </div>
         <button onClick={addLabel} className="btn btn-primary"><Plus size={14} />Add</button>
       </div>
-      <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
+      <div className="space-y-1 max-h-[480px] overflow-y-auto custom-scrollbar">
         {[...labels].sort((a, b) => a.date.localeCompare(b.date)).map(l => (
-          <div key={l.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
+          <div key={l.id} className="flex flex-wrap items-center justify-between text-sm border-b border-slate-100 py-1.5 gap-2">
             <span className="text-slate-600 whitespace-nowrap">{fmtDate(l.date)}</span>
-            <span className="flex items-center gap-1.5 flex-1 ml-1">
+            <span className="flex items-center gap-1.5 flex-1 min-w-[140px] ml-1">
               <span className="w-2.5 h-2.5 rounded-full inline-block shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>
               <span className="text-slate-700 truncate">{l.text}</span>
-              {isPHLabel(l.text) && <span className="text-xs text-hunter-600 bg-hunter-50 border border-hunter-200 rounded-full px-1.5 py-0.5 shrink-0">PH</span>}
             </span>
+            {kinds.has(l.date) && isPHLabel(l.text) && <select aria-label={`PH day for ${l.text}`} value={kinds.get(l.date)} onChange={e => { const ph = e.target.value; updateLabels(ls => ls.map(x => x.date === l.date && isPHLabel(x.text) ? { ...x, ph } : x)); }} className="border border-slate-200 rounded-sm px-2 py-1.5 text-xs">{Object.entries(PH_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
             <button onClick={() => removeLabel(l.id)} className="btn btn-danger btn-sm">Remove</button>
           </div>
         ))}
