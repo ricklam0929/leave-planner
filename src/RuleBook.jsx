@@ -17,7 +17,7 @@ function sections(settings, r) {
     ] },
     { title: "OFF days", items: [
       [`At most ${r.OFF_PER_WEEK} a week`, `For days in a row, you can have ${r.OFF_PER_WEEK} OFF for every 7 days or part of 7: up to 7 days, ${r.OFF_PER_WEEK} OFF; 8 to 14 days, ${r.OFF_PER_WEEK * 2} OFF. The rest must be another type, such as AL or PH.`],
-      ["At least 2 a week", "Any full 7 days in a row must include at least 2 OFF."],
+      ["At least 2 a week", `Leave of 7 days or more needs at least ${r.OFF_PER_WEEK} OFF for every full 7 days: 7 to 13 days, ${r.OFF_PER_WEEK} OFF; 14 days, ${r.OFF_PER_WEEK * 2} OFF. They can fall on any days of the leave.`],
       ["No single-day gaps", "If you're off either side of one empty day, request that day too or mark it as a working shift (A or C)."],
     ] },
     { title: "Leave types", items: [

@@ -320,25 +320,34 @@ function memberCclLedger(requests, member, year, extraDates = []) {
   const dates = memberYearRequests(requests, member.id, "CCL", year).map(r => r.date).concat(extraDates);
   return creditLedger(cclEarnedByMonth(member.cclBalance), dates, year);
 }
-// 7-day rule: any 7 days in a row that the member has entered (this request
-// plus what's already there) must include at least 2 OFF. Only stretches this
-// request adds non-OFF days to are checked, so a stretch that's already short
-// can still be fixed by adding OFF days.
-function sevenDayRuleError(requests, member, entries) {
-  const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
+// Unbroken run of dates around `date` for which has(date) is true.
+function stretchAround(date, has) {
+  let from = date, to = date;
+  while (has(addDaysStr(from, -1))) from = addDaysStr(from, -1);
+  while (has(addDaysStr(to, 1))) to = addDaysStr(to, 1);
+  return dateRangeArr(from, to);
+}
+// 7-day rule: a leave needs 2 OFF for every full 7 days it lasts. Counted over
+// the whole unbroken stretch, wherever in it the OFF days fall. `before` is
+// the member's bookings before an edit: a stretch that was already short may
+// still be edited as long as it doesn't lose an OFF.
+function minOffFor(days) { return Math.floor(days / 7) * OFF_PER_WEEK; }
+function sevenDayRuleError(requests, member, entries, before = null) {
+  const typesOf = rs => new Map(rs.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
+  const types = typesOf(requests), was = before && typesOf(before);
   entries.forEach(e => types.set(e.date, e.type));
-  const starts = new Set();
-  entries.filter(e => e.type !== "OFF").forEach(e => { for (let k = -6; k <= 0; k++) starts.add(addDaysStr(e.date, k)); });
-  for (const s of [...starts].sort()) {
-    const days = Array.from({ length: 7 }, (_, i) => addDaysStr(s, i));
-    if (!days.every(d => types.has(d))) continue;
-    const off = days.filter(d => types.get(d) === "OFF").length;
-    if (off < 2) return `${fmtDate(days[0])} – ${fmtDate(days[6])}: 7 days in a row entered but only ${off} OFF. Every 7 days needs at least 2 days set to OFF.`;
+  const done = new Set();
+  for (const e of entries) {
+    if (done.has(e.date)) continue;
+    const days = stretchAround(e.date, d => types.has(d));
+    days.forEach(d => done.add(d));
+    const count = map => days.filter(d => map.get(d) === "OFF").length;
+    const off = count(types), min = minOffFor(days.length);
+    if (off >= min || (was && off >= count(was))) continue;
+    return `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}: ${days.length} days in a row with ${off} OFF, but it needs at least ${min} (${OFF_PER_WEEK} for every full 7 days). Please change ${min - off} more to OFF.`;
   }
   return null;
 }
-// Two keyholders can't be off on the same day (pending or approved; A/C
-// working shifts don't count as off).
 function keyholderClashError(requests, members, member, entries) {
   if (!member.isKeyholder) return null;
   const others = new Set(members.filter(m => m.id !== member.id && m.isKeyholder).map(m => m.id));
@@ -355,23 +364,20 @@ function keyholderClashError(requests, members, member, entries) {
 // shifts doesn't get round it.
 const OFF_PER_WEEK = 2;
 function maxOffFor(days) { return Math.ceil(days / 7) * OFF_PER_WEEK; }
-function offCapError(requests, member, entries) {
+function offCapError(requests, member, entries, before = null) {
+  const wasOff = new Set((before || []).filter(r => r.memberId === member.id && r.status !== "rejected" && r.type === "OFF").map(r => r.date));
   const offDates = entries.filter(e => e.type === "OFF").map(e => e.date);
   if (!offDates.length) return null;
   const types = new Map(requests.filter(r => r.memberId === member.id && r.status !== "rejected").map(r => [r.date, r.type]));
   entries.forEach(e => types.set(e.date, e.type));
-  const stretchAround = (date, has) => {
-    let from = date, to = date;
-    while (has(addDaysStr(from, -1))) from = addDaysStr(from, -1);
-    while (has(addDaysStr(to, 1))) to = addDaysStr(to, 1);
-    return dateRangeArr(from, to);
-  };
-  const stretches = [entries.map(e => e.date).sort()];
+  // An edit's days needn't be next to each other, so only a new request is
+  // also measured on its own.
+  const stretches = before ? [] : [entries.map(e => e.date).sort()];
   offDates.forEach(d => stretches.push(stretchAround(d, x => types.has(x) && !SHIFT_CODES.includes(types.get(x))), stretchAround(d, x => types.has(x))));
   for (const days of stretches) {
     const off = days.filter(d => types.get(d) === "OFF").length;
     const max = maxOffFor(days.length);
-    if (off > max) return `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}: ${off} OFF in ${days.length} days in a row, but the most is ${max} (${OFF_PER_WEEK} for every 7 days). Please change ${off - max} OFF to another leave type.`;
+    if (off > max && !(before && off <= days.filter(d => wasOff.has(d)).length)) return `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}: ${off} OFF in ${days.length} days in a row, but the most is ${max} (${OFF_PER_WEEK} for every 7 days). Please change ${off - max} OFF to another leave type.`;
   }
   return null;
 }
@@ -408,29 +414,33 @@ function leftError(member, entries) {
 }
 // Roster rules the manager may override, with a reason. Balances, public
 // holidays and double bookings aren't here: those stay firm for everyone.
-function rosterProblems({ requests, members, settings }, member, entries, startsLeave = true) {
+function rosterProblems({ requests, members, settings }, member, entries, { newLeave = entries, before = null } = {}) {
   return [
-    ["full", startsLeave && dayFullError(requests, settings, entries)],
-    ["keyholder", keyholderClashError(requests, members, member, entries)],
-    ["gap", startsLeave && dayGapError(requests, member, entries)],
-    ["offcap", offCapError(requests, member, entries)],
-    ["seven", sevenDayRuleError(requests, member, entries)],
+    ["full", dayFullError(requests, settings, newLeave)],
+    ["keyholder", keyholderClashError(requests, members, member, newLeave)],
+    ["gap", dayGapError(requests, member, newLeave)],
+    ["offcap", offCapError(requests, member, entries, before)],
+    ["seven", sevenDayRuleError(requests, member, entries, before)],
   ].filter(([, text]) => text).map(([rule, text]) => ({ rule, text }));
 }
-// Checks for changing an existing request's type: the same rules as a new
-// request. Day-full and gap only apply when a working shift becomes leave.
-// Returns { error } for something firm, or { problems } the manager can allow.
-function checkEdit(data, updated) {
+// Checks for changing the type of one or more days of a member's leave, taken
+// together so an OFF can move from one day to another in one go. Same rules as
+// a new request; day-full, keyholder and gap only apply to days that go from a
+// working shift to leave. Returns { error } for something firm, or
+// { problems } the manager can allow.
+function checkEdits(data, updated) {
   const { requests, labels, members } = data;
-  const member = members.find(m => m.id === updated.memberId);
-  const original = requests.find(r => r.id === updated.id);
-  if (!member || !original) return { error: "This request no longer exists. Please close and check the calendar." };
-  if (original.status === "rejected") return { error: "This request was rejected. Please make a new request instead." };
-  const others = requests.filter(r => r.id !== updated.id);
-  const entries = [{ date: updated.date, type: updated.type }];
-  const startsLeave = SHIFT_CODES.includes(original.type) && !SHIFT_CODES.includes(updated.type);
+  const originals = new Map(requests.map(r => [r.id, r]));
+  const member = members.find(m => m.id === updated[0].memberId);
+  if (!member || updated.some(u => !originals.has(u.id))) return { error: "This request no longer exists. Please close and check the calendar." };
+  if (updated.some(u => originals.get(u.id).status === "rejected")) return { error: "This request was rejected. Please make a new request instead." };
+  const ids = new Set(updated.map(u => u.id));
+  const others = requests.filter(r => !ids.has(r.id));
+  const entries = updated.map(u => ({ date: u.date, type: u.type }));
+  const newLeave = updated.filter(u => SHIFT_CODES.includes(originals.get(u.id).type) && !SHIFT_CODES.includes(u.type)).map(u => ({ date: u.date, type: u.type }));
   const error = leftError(member, entries) || phDayError(labels, entries) || leaveBalanceError(others, labels, member, entries);
-  return error ? { error } : { problems: rosterProblems({ ...data, requests: others }, member, entries, startsLeave) };
+  if (error) return { error };
+  return { problems: rosterProblems({ ...data, requests: others }, member, entries, { newLeave, before: requests }) };
 }
 function overrideNote(problems, reason) { return { rules: problems.map(p => p.rule), reason: reason.trim(), at: new Date().toISOString() }; }
 
@@ -472,16 +482,8 @@ function rosterIssues({ requests, members, labels, settings }, from) {
     const stretches = runs(Boolean);
     [...leaveRuns, ...stretches.filter(st => tooManyOff(st) && !leaveRuns.some(run => st.includes(run[0])))]
       .forEach(days => add("offcap", days[0], `${m.name} has ${offIn(days).length} OFF in ${days.length} days (${span(days)}), most is ${maxOffFor(days.length)}`, offIn(days)));
-    stretches.forEach(days => {
-      let bad = null;
-      const flush = () => { if (bad) add("seven", bad[0], `${m.name} has fewer than 2 OFF in 7 days (${span(bad)})`, bad.map(d => mine.get(d))); bad = null; };
-      for (let i = 0; i + 7 <= days.length; i++) {
-        const week = days.slice(i, i + 7);
-        if (week[6] < from || offIn(week).length >= 2) continue;
-        if (bad && bad.includes(week[0])) bad = [...new Set([...bad, ...week])]; else { flush(); bad = week; }
-      }
-      flush();
-    });
+    stretches.filter(days => offIn(days).length < minOffFor(days.length))
+      .forEach(days => add("seven", days[0], `${m.name} has ${offIn(days).length} OFF in ${days.length} days (${span(days)}), needs at least ${minOffFor(days.length)}`, days.map(d => mine.get(d))));
     mine.forEach((r, d) => {
       const mid = addDaysStr(d, 1), next = mine.get(addDaysStr(d, 2));
       if (mid >= from && isLeave(r) && isLeave(next) && !mine.has(mid)) add("gap", mid, `${m.name} is off either side of ${fmtDate(mid)}, with nothing entered that day`, [r, next]);
@@ -504,6 +506,10 @@ function settleEdit(original, updated, managerAuthed) {
   if (!managerAuthed && updated.type === "RO" && original.type !== "RO") return { ...updated, status: "pending", pendingReason: "ro" };
   if (updated.type !== "RO" && updated.status === "pending" && updated.pendingReason === "ro") return { ...updated, status: "approved", pendingReason: undefined };
   return updated;
+}
+function applyEdits(updateRequests, updated, managerAuthed) {
+  const byId = new Map(updated.map(u => [u.id, u]));
+  if (byId.size) updateRequests(rs => rs.map(r => byId.has(r.id) ? settleEdit(r, byId.get(r.id), managerAuthed) : r));
 }
 // One-time code the manager hands to a staff member, who then picks their own.
 function starterCode() { return String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)); }
@@ -1239,38 +1245,66 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
 }
 
 // ===================== Edit Request Modal =====================
-function EditRequestModal({ request, member, labels, onSave, onClose, validate, canOverride }) {
-  const [type, setType] = useState(request.type);
+function EditRequestModal({ request, requests, member, labels, isLocked, onSave, onClose, validate, canOverride }) {
+  const [picked, setPicked] = useState({}); // request id -> newly chosen type
   const [reason, setReason] = useState(request.reason || "");
   const [error, setError] = useState("");
   useEscape(onClose);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState([]);
+  // Every day of the leave this request belongs to, so it can be changed (and
+  // its OFF days counted) as a whole.
+  const byDate = new Map(requests.filter(r => r.memberId === request.memberId && r.status !== "rejected").map(r => [r.date, r]));
+  byDate.set(request.date, request);
+  const rows = stretchAround(request.date, d => byDate.has(d)).map(d => byDate.get(d));
+  const typeOf = r => picked[r.id] ?? r.type;
+  const off = rows.filter(r => typeOf(r) === "OFF").length, min = minOffFor(rows.length), max = maxOffFor(rows.length);
+  const here = useRef(null);
+  useEffect(() => { here.current?.scrollIntoView({ block: "nearest" }); }, []);
   async function save(allowReason) {
-    let updated = { ...request, type, reason: reason.trim(), updatedAt: new Date().toISOString() };
+    const at = new Date().toISOString();
+    const retyped = rows.filter(r => typeOf(r) !== r.type).map(r => ({ ...r, type: typeOf(r), updatedAt: at }));
     setBusy(true); setError("");
-    const res = type !== request.type ? await validate(updated) : {};
+    const res = retyped.length ? await validate(retyped) : {};
     setBusy(false);
     if (res.error) { setProblems([]); setError(res.error); return; }
     const found = res.problems || [];
     if (found.length && !canOverride) { setError(found[0].text); return; }
     // Only what was shown on screen can be allowed; anything new is shown first.
     if (found.length && !(allowReason && found.every(f => problems.some(x => x.text === f.text)))) { setProblems(found); return; }
-    if (found.length) updated = { ...updated, override: overrideNote(found, allowReason) };
-    onSave(updated);
+    const override = found.length ? { override: overrideNote(found, allowReason) } : {};
+    const changed = new Map(retyped.map(r => [r.id, { ...r, ...override }]));
+    if (reason.trim() !== (request.reason || "")) changed.set(request.id, { ...(changed.get(request.id) || request), reason: reason.trim(), updatedAt: at });
+    onSave([...changed.values()]);
   }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
-      <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit — {fmtDate(request.date)}</div>
+      <div role="dialog" aria-modal="true" aria-label="Edit leave" className="bg-white rounded-sm shadow-xl w-full max-w-sm max-h-[88vh] flex flex-col animate-modal" onClick={e => e.stopPropagation()}>
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit {member?.name}'s leave</div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
-        <div className="p-4 space-y-3">
-          <div><label className="text-xs font-medium text-slate-600">Leave type</label>
-            <select value={type} onChange={e => { setType(e.target.value); setProblems([]); setError(""); }} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200">{leaveKeysFor(member).filter(k => k === request.type || phDayTypeOk(labels, request.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
-          <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
-            <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></div>
+        <div className="p-4 space-y-3 overflow-y-auto custom-scrollbar">
+          <div>
+            <div className="text-xs font-medium text-slate-600 mb-1">{rows.length > 1 ? `${fmtDate(rows[0].date)} to ${fmtDate(rows[rows.length - 1].date)}, ${rows.length} days` : "Leave type"}</div>
+            <ul className="border border-slate-200 rounded-sm divide-y divide-slate-100 max-h-72 overflow-y-auto custom-scrollbar">
+              {rows.map(r => {
+                const locked = isLocked(r.date), current = r.id === request.id, label = `${DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7]}, ${fmtDate(r.date)}`;
+                return (
+                  <li key={r.id} ref={current ? here : null} className={`flex items-center justify-between gap-2 px-2.5 py-1.5 ${current ? "bg-hunter-50" : ""}`}>
+                    <span className={`text-sm whitespace-nowrap flex items-center gap-1 ${current ? "font-semibold text-slate-900" : "text-slate-700"}`}>{label}{locked && <Lock size={12} className="text-slate-500" aria-label="Locked" />}</span>
+                    <select aria-label={`Leave type for ${label}`} disabled={locked} value={typeOf(r)} onChange={e => { const v = e.target.value; setPicked(p => ({ ...p, [r.id]: v })); setProblems([]); setError(""); }}
+                      className={`w-[170px] text-ellipsis border rounded-sm px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 disabled:opacity-60 ${typeOf(r) !== r.type ? "border-hunter-500 font-semibold" : "border-slate-200"}`}>
+                      {leaveKeysFor(member).filter(k => k === r.type || phDayTypeOk(labels, r.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
+                    </select>
+                  </li>
+                );
+              })}
+            </ul>
+            {rows.length > 2 && <p className={`text-xs mt-1.5 ${off < min || off > max ? "text-amber-800 font-medium" : "text-slate-600"}`}>{off} OFF in {rows.length} days. {min === max ? `Needs ${min}.` : min ? `Needs ${min} to ${max}.` : `Up to ${max} allowed.`}</p>}
+          </div>
+          <label className="block text-xs font-medium text-slate-600">Reason for {fmtDate(request.date)} (optional)
+            <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm font-normal text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></label>
           {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
           {problems.length > 0 ? <OverrideBox problems={problems} busy={busy} onAllow={save} /> : <button onClick={() => save()} disabled={busy} className="btn btn-primary w-full">{busy ? "Checking…" : "Save changes"}</button>}
         </div>
@@ -1299,8 +1333,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
   const isMine = r => me?.id === r.memberId;
   const canSeeReason = r => managerAuthed || isMine(r);
   function handleSaveEdit(updated) {
-    const next = settleEdit(editingRequest, updated, managerAuthed);
-    updateRequests(rs => rs.map(r => r.id === next.id ? next : r)); setEditingRequest(null);
+    applyEdits(updateRequests, updated, managerAuthed); setEditingRequest(null);
   }
   function removeRequest(r) {
     updateRequests(rs => rs.filter(x => x.id !== r.id));
@@ -1421,7 +1454,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
       </div>
       {passcodeFor && <PasscodeModal member={members.find(m => m.id === passcodeFor.memberId)} updateMembers={updateMembers} onClose={() => setPasscodeFor(null)} onVerified={() => { setEditingRequest(passcodeFor); setPasscodeFor(null); }} />}
       {passcodeForDelete && <PasscodeModal member={members.find(m => m.id === passcodeForDelete.memberId)} updateMembers={updateMembers} onClose={() => setPasscodeForDelete(null)} onVerified={() => { removeRequest(passcodeForDelete); setPasscodeForDelete(null); }} />}
-      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdit(latest, u) : { error: OFFLINE_ERROR }; }} canOverride={managerAuthed} />}
+      {editingRequest && <EditRequestModal request={editingRequest} requests={allRequests} isLocked={d => !managerAuthed && isDateLocked(d, lockedSet)} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdits(latest, u) : { error: OFFLINE_ERROR }; }} canOverride={managerAuthed} />}
     </div>
   );
 }
@@ -1719,7 +1752,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
-              <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Any full 7 days needs at least 2 OFF. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
+              <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Every full 7 days needs at least 2, on any days of the leave. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
@@ -2349,8 +2382,7 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
   const [staffFilter, setStaffFilter] = useState("");
 
   function handleSaveEdit(updated) {
-    const next = settleEdit(editingRequest, updated, true);
-    updateRequests(rs => rs.map(r => r.id === next.id ? next : r));
+    applyEdits(updateRequests, updated, true);
     setEditingRequest(null);
   }
 
@@ -2395,7 +2427,7 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
           );
         })}
       </div>
-      {editingRequest && <EditRequestModal request={editingRequest} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdit(latest, u) : { error: OFFLINE_ERROR }; }} canOverride />}
+      {editingRequest && <EditRequestModal request={editingRequest} requests={requests} isLocked={() => false} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdits(latest, u) : { error: OFFLINE_ERROR }; }} canOverride />}
     </div>
   );
 }
