@@ -12,7 +12,7 @@ function sections(settings, r) {
       ["Your passcode", "You need your own passcode to request, change or delete your leave. If you forget it, ask the manager for a starter code."],
     ] },
     { title: "How many people can be off", items: [
-      [`${settings.maxSlotsPerDay} people a day`, `At most ${settings.maxSlotsPerDay} people can be off on the same day, first come, first served. OFF days count. Working shifts (A and C), PL and SPL don't.`],
+      [`${settings.maxSlotsPerDay} people a day`, `At most ${settings.maxSlotsPerDay} people can be off on the same day, first come, first served. OFF days count. Working shifts (A and C) don't, and neither do PL, SPL or the OFF days within them.`],
       ["Keyholders", "Two keyholders can't be off on the same day."],
     ] },
     { title: "OFF days", items: [

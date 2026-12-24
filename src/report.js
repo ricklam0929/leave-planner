@@ -25,7 +25,7 @@ function rosterSheet({ monthName, year, month, people, requests, labels, limit, 
   };
   const rows = [
     [{ value: `Leave roster, ${monthName} ${year}`, fontWeight: "bold", fontSize: 14 }],
-    [{ value: "Brackets, like (RO), mean waiting for approval. Those aren't in each person's totals. Places taken leaves out PL, SPL and shifts.", color: "#475569" }],
+    [{ value: "Brackets, like (RO), mean waiting for approval. Those aren't in each person's totals. Places taken leaves out shifts, PL, SPL and the OFF days within them.", color: "#475569" }],
     [head("", { align: "left" }), ...list.map(d => head(WEEKDAYS[new Date(year, month, d).getDay()])), ...LEAVE_COLS.map(() => head("")), head("")],
     [head("Name", { align: "left" }), ...list.map(d => head(d)), ...LEAVE_COLS.map(t => head(t)), head("Total")],
   ];
@@ -51,8 +51,12 @@ function rosterSheet({ monthName, year, month, people, requests, labels, limit, 
     { ...total, value: `Places (max ${limit})`, align: "left" },
     ...list.map((d, k) => {
       const c = col(k + 2), range = `${c}${FIRST}:${c}${last}`;
-      const away = people.filter(m => { const r = cell.get(`${m.id}|${key(d)}`); return r && !NO_PLACE.includes(r.type); }).length;
-      return { ...total, value: away, type: Number, formula: `COUNTA(${range})${NO_PLACE.map(t => `-COUNTIF(${range},"${t}")`).join("")}`, color: away > limit ? RED : undefined };
+      const day = people.map(m => cell.get(`${m.id}|${key(d)}`)).filter(Boolean);
+      const away = day.filter(x => !x.noPlace).length;
+      // OFF and PH days inside someone's PL or SPL look like any other to a
+      // formula, so they're taken off as a number.
+      const within = day.filter(x => x.noPlace && !NO_PLACE.includes(x.type)).length;
+      return { ...total, value: away, type: Number, formula: `COUNTA(${range})${NO_PLACE.map(t => `-COUNTIF(${range},"${t}")`).join("")}${within ? `-${within}` : ""}`, color: away > limit ? RED : undefined };
     }),
     ...[...LEAVE_COLS, "Total"].map((t, k) => {
       const c = col(days + 2 + k);

@@ -39,7 +39,7 @@ Vite + React 19, no router, no state library. Almost the entire app — every vi
 
 **Leavers:** a member with `leftOn` (last day, inclusive) in the past is inactive: `isActive()` keeps them out of pickers and Team, while their requests stay for history and reports. Pass all members to anything that looks up names.
 
-**Parental leave:** `PL` and `SPL` replaced `GPL`; old `GPL` rows are read as `PL` (`withParentalTypes`). Per-member totals live in `gplBalance` (PL) and `splBalance`, in working days, with one shared window `gplStart`/`gplEnd`. They don't take a place in the daily limit (`takesPlace`) but do count as away (`countsAsLeave`).
+**Parental leave:** `PL` and `SPL` replaced `GPL`; old `GPL` rows are read as `PL` (`withParentalTypes`). Per-member totals live in `gplBalance` (PL) and `splBalance`, in working days, with one shared window `gplStart`/`gplEnd`. They, and OFF/PH days joined to them (`parentalRestDays`), don't take a place in the daily limit (`takesPlace(row, allRows)`) but do count as away (`countsAsLeave`).
 
 **Excel report:** `src/report.js`, loaded on demand, using `write-excel-file`.
 
