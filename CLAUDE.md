@@ -39,9 +39,11 @@ Vite + React 19, no router, no state library. Almost the entire app — every vi
 
 **Leavers:** a member with `leftOn` (last day, inclusive) in the past is inactive: `isActive()` keeps them out of pickers and Team, while their requests stay for history and reports. Pass all members to anything that looks up names.
 
+**Parental leave:** `PL` and `SPL` replaced `GPL`; old `GPL` rows are read as `PL` (`withParentalTypes`). Per-member totals live in `gplBalance` (PL) and `splBalance`, in working days, with one shared window `gplStart`/`gplEnd`. They don't take a place in the daily limit (`takesPlace`) but do count as away (`countsAsLeave`).
+
 **Excel report:** `src/report.js`, loaded on demand, using `write-excel-file`.
 
-**Domain model:** A "leave request" is one row per person per date (not a date range) with a `type` from `LEAVE_TYPES` (`A`/`C` = working shifts, `OFF`, `AL`, `PH`, `BL`, `CCL`, `RO`) and a `status` (`pending`/approved/`rejected`). Shift codes (`SHIFT_CODES`) represent presence, not absence, and are excused from keyholder-overlap checks. The calendar shows `NUM_MONTHS` (2) months at once starting from `baseMonth`; `LOCK_DAY` (18th) and `REPORT_DAY` (15th) drive the monthly lock/report cycle via `isMonthLocked`/`buildLockedSet`. Balances (AL/PH/CCL used) are derived on the fly from `requests`, not stored.
+**Domain model:** A "leave request" is one row per person per date (not a date range) with a `type` from `LEAVE_TYPES` (`A`/`C` = working shifts, `OFF`, `AL`, `PH`, `BL`, `CCL`, `RO`, `PL`, `SPL`) and a `status` (`pending`/approved/`rejected`). Shift codes (`SHIFT_CODES`) represent presence, not absence, and are excused from keyholder-overlap checks. The calendar shows `NUM_MONTHS` (2) months at once starting from `baseMonth`; `LOCK_DAY` (18th) and `REPORT_DAY` (15th) drive the monthly lock/report cycle via `isMonthLocked`/`buildLockedSet`. Balances (AL/PH/CCL used) are derived on the fly from `requests`, not stored.
 
 **Identity/auth:** No real backend auth. Staff pick "who am I" once (`WhoAmIModal`), stored in `localStorage` (`lp_me`) with an numeric passcode per member (`PasscodeModal`); the manager issues a one-time starter code in Team Members and the member then sets their own. The manager view is gated by a single shared password stored in `settings.managerPassword`, unlocked into `sessionStorage` (`lp_mgr`) — there is no per-user server-side session.
 

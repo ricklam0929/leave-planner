@@ -84,7 +84,8 @@ const LEAVE_TYPES = {
   BL:  { label: "BL", full: "Birthday Leave", bg: "#F8E9B4", ink: "#4A3800", line: "#E0C873", dot: "#C9A227" },
   CCL: { label: "CCL", full: "Child Care Leave", bg: "#EDC9DE", ink: "#5A1B41", line: "#D69DBD", dot: "#AD4F86" },
   RO:  { label: "RO", full: "Time in-lieu Off", bg: "#D5DAE1", ink: "#27303D", line: "#AEB7C3", dot: "#667080" },
-  GPL: { label: "GPL", full: "Govt-Paid Parental Leave", bg: "#B2DFD8", ink: "#0B433E", line: "#7FC4B9", dot: "#1F8A7F" },
+  PL:  { label: "PL",  full: "Paternity Leave",    bg: "#B2DFD8", ink: "#0B433E", line: "#7FC4B9", dot: "#1F8A7F" },
+  SPL: { label: "SPL", full: "Shared Parental Leave", bg: "#DDE5AE", ink: "#39430C", line: "#BECB78", dot: "#8A9A2B" },
 };
 // One look for a leave type everywhere: solid for time off, outlined for a
 // working shift (someone who is in), dashed while waiting for approval.
@@ -99,34 +100,31 @@ function TypeChip({ type, children, className = "" }) {
 }
 const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
 
-// GPL is a one-off entitlement given to specific members (set in Manager >
-// Team Members): a fixed number of days that may only be taken inside a date
-// window (e.g. 28 days, 1 Jan - 31 May 2027). Unlike CCL it does NOT reset
-// each calendar year, and pending requests count against it too so the cap
-// can never be over-booked.
-function hasGpl(m) { return (Number(m?.gplBalance) || 0) > 0; }
-function leaveKeysFor(m) { return hasGpl(m) ? LEAVE_KEYS : LEAVE_KEYS.filter(k => k !== "GPL"); }
-function gplTaken(requests, memberId) {
-  return requests.filter(r => r.memberId === memberId && r.type === "GPL" && r.status !== "rejected").length;
-}
-// How many GPL days per month the member still needs to book to clear the
-// balance before the window closes, counting only months still open for
-// booking (not locked, not already over).
-function gplPace(m, requests) {
-  const total = Number(m?.gplBalance) || 0;
-  const left = Math.max(total - gplTaken(requests, m.id), 0);
-  if (!total || !m.gplEnd) return { total, left, openMonths: null, perMonth: null };
-  const today = new Date();
-  const startD = m.gplStart ? new Date(m.gplStart + "T00:00:00") : today;
-  const endD = new Date(m.gplEnd + "T00:00:00");
-  let y = startD.getFullYear(), mo = startD.getMonth(), openMonths = 0;
-  while (y < endD.getFullYear() || (y === endD.getFullYear() && mo <= endD.getMonth())) {
-    const monthEnd = new Date(y, mo + 1, 0);
-    if (monthEnd >= today && !isMonthLocked(y, mo)) openMonths++;
-    mo++; if (mo > 11) { mo = 0; y++; }
-  }
-  const perMonth = openMonths > 0 ? Math.ceil(left / openMonths) : null;
-  return { total, left, openMonths, perMonth };
+// Paternity Leave (PL) and Shared Parental Leave (SPL): one-off entitlements in
+// working days, given to specific members in Manager > Team, both to be used
+// inside one date window (the year from the child's birth). They do NOT reset
+// each calendar year, and pending requests count too so they can't be
+// over-booked. The stored field names date from when both were one "GPL" type.
+const PARENTAL_FIELDS = { PL: "gplBalance", SPL: "splBalance" };
+const PARENTAL_KEYS = Object.keys(PARENTAL_FIELDS);
+function parentalTotal(m, type) { return Number(m?.[PARENTAL_FIELDS[type]]) || 0; }
+function parentalTaken(requests, memberId, type) { return requests.filter(r => r.memberId === memberId && r.type === type && r.status !== "rejected").length; }
+function parentalTypesOf(m) { return PARENTAL_KEYS.filter(t => parentalTotal(m, t) > 0); }
+function leaveKeysFor(m) { return LEAVE_KEYS.filter(k => !PARENTAL_FIELDS[k] || parentalTotal(m, k) > 0); }
+// Older bookings made as "GPL" are paternity leave.
+function withParentalTypes(rows) { return rows.map(r => r.type === "GPL" ? { ...r, type: "PL" } : r); }
+// Days still to book, against roughly how many working days (5 in 7, less
+// public holidays) are left in the window that have nothing booked on them.
+function parentalPlan(m, requests, labels) {
+  const types = parentalTypesOf(m).map(type => ({ type, total: parentalTotal(m, type), left: Math.max(parentalTotal(m, type) - parentalTaken(requests, m.id, type), 0) }));
+  if (!types.length) return null;
+  const left = types.reduce((n, t) => n + t.left, 0);
+  if (!m.gplEnd) return { types, left, room: null };
+  const today = todayStr(), from = m.gplStart && m.gplStart > today ? m.gplStart : today;
+  const busy = new Set(requests.filter(r => r.memberId === m.id && r.status !== "rejected" && !SHIFT_CODES.includes(r.type)).map(r => r.date));
+  const holidays = new Set((labels || []).filter(l => isPHLabel(l.text)).map(l => l.date));
+  const free = from <= m.gplEnd ? dateRangeArr(from, m.gplEnd).filter(d => !busy.has(d)) : [];
+  return { types, left, end: m.gplEnd, room: Math.max(Math.floor((free.length * 5) / 7) - free.filter(d => holidays.has(d)).length, 0) };
 }
 // Shift codes represent presence (working a shift), not absence — they never
 // count as a keyholder being away, so they're excused from the overlap rule.
@@ -209,6 +207,10 @@ function isApproved(r) { return r.status !== "pending" && r.status !== "rejected
 // Counts toward a day's slot limit: pending or approved, anything except a
 // working shift (A/C means present, not away).
 function countsAsLeave(r) { return r.status !== "rejected" && !SHIFT_CODES.includes(r.type); }
+// Takes one of the day's places. PL and SPL don't: they run for weeks and are
+// a legal entitlement, so they shouldn't use up the team's places. (They still
+// count as being away for the keyholder rule.)
+function takesPlace(r) { return countsAsLeave(r) && !PARENTAL_FIELDS[r.type]; }
 
 // ===================== Leave rules from 2027 =====================
 // AL is a per-year entitlement set per member (default 14). PH is earned
@@ -301,7 +303,7 @@ function memberBalances(m, requests, labels, year) {
     month: MONTH_NAMES[idx], alLeft: alLeftOf(requests, m, year), alTotal: u.entitlement, applied: u.applied,
     ph: ph.shortfall > 0 ? -ph.shortfall : ph.left, phAtCap: ph.left >= PH_MAX_HELD,
     hasCcl: (Number(m.cclBalance) || 0) > 0, ccl: Math.max(memberCclLedger(requests, m, year)[idx].left, 0),
-    gpl: hasGpl(m) ? gplPace(m, requests) : null,
+    parental: parentalPlan(m, requests, labels),
     booked, goal, by: firstHalf ? "30 Jun" : "31 Dec", behind: booked < expected,
   };
 }
@@ -310,8 +312,12 @@ function balanceFlags(b) {
   const flags = [];
   if (b.alLeft < 0) flags.push({ bad: true, text: `${-b.alLeft} AL over` });
   if (b.ph < 0) flags.push({ bad: true, text: `${-b.ph} PH over` });
-  if (b.gpl && b.gpl.left > 0 && b.gpl.openMonths === 0) flags.push({ bad: true, text: `${b.gpl.left} GPL unused, dates closed` });
-  else if (b.gpl && b.gpl.perMonth > 6) flags.push({ text: `GPL: book ${b.gpl.perMonth} a month to finish` });
+  const pp = b.parental;
+  if (pp && pp.left > 0 && pp.room !== null) {
+    const names = pp.types.filter(t => t.left).map(t => t.type).join(" and ");
+    if (pp.left > pp.room) flags.push({ bad: true, text: `${pp.left - pp.room} ${names} day${pp.left - pp.room !== 1 ? "s" : ""} won't fit by ${fmtDate(pp.end)}` });
+    else if (pp.left > pp.room * 0.6) flags.push({ text: `Book ${names} now: ${pp.left} days to go, about ${pp.room} working days left by ${fmtDate(pp.end)}` });
+  }
   if (b.behind) flags.push({ text: `AL behind: ${b.booked} of ${b.goal} by ${b.by}` });
   if (b.phAtCap) flags.push({ text: `Holding ${PH_MAX_HELD} PH, use some` });
   return flags;
@@ -364,6 +370,10 @@ function keyholderClashError(requests, members, member, entries) {
 // shifts doesn't get round it.
 const OFF_PER_WEEK = 2;
 function maxOffFor(days) { return Math.ceil(days / 7) * OFF_PER_WEEK; }
+function offRangeText(days) {
+  const min = minOffFor(days), max = maxOffFor(days);
+  return min === max ? `Needs ${min}.` : min ? `Needs ${min} to ${max}.` : `Up to ${max} allowed.`;
+}
 function offCapError(requests, member, entries, before = null) {
   const wasOff = new Set((before || []).filter(r => r.memberId === member.id && r.status !== "rejected" && r.type === "OFF").map(r => r.date));
   const offDates = entries.filter(e => e.type === "OFF").map(e => e.date);
@@ -394,7 +404,7 @@ function listDates(dates) { return `${dates.slice(0, 3).map(fmtDate).join(", ")}
 // approved; working shifts don't count) it takes no more.
 function dayFullError(requests, settings, entries) {
   const max = settings.maxSlotsPerDay;
-  const full = entries.filter(e => !SHIFT_CODES.includes(e.type) && requests.filter(r => r.date === e.date && countsAsLeave(r)).length >= max).map(e => e.date);
+  const full = entries.filter(e => takesPlace(e) && requests.filter(r => r.date === e.date && takesPlace(r)).length >= max).map(e => e.date);
   return full.length ? `Already ${max} people on leave on: ${listDates(full)}. That day is full — no more requests.` : null;
 }
 // Two leave days (shifts excluded) exactly 2 days apart with nothing recorded
@@ -414,9 +424,9 @@ function leftError(member, entries) {
 }
 // Roster rules the manager may override, with a reason. Balances, public
 // holidays and double bookings aren't here: those stay firm for everyone.
-function rosterProblems({ requests, members, settings }, member, entries, { newLeave = entries, before = null } = {}) {
+function rosterProblems({ requests, members, settings }, member, entries, { newLeave = entries, newPlaces = entries, before = null } = {}) {
   return [
-    ["full", dayFullError(requests, settings, newLeave)],
+    ["full", dayFullError(requests, settings, newPlaces)],
     ["keyholder", keyholderClashError(requests, members, member, newLeave)],
     ["gap", dayGapError(requests, member, newLeave)],
     ["offcap", offCapError(requests, member, entries, before)],
@@ -425,8 +435,8 @@ function rosterProblems({ requests, members, settings }, member, entries, { newL
 }
 // Checks for changing the type of one or more days of a member's leave, taken
 // together so an OFF can move from one day to another in one go. Same rules as
-// a new request; day-full, keyholder and gap only apply to days that go from a
-// working shift to leave. Returns { error } for something firm, or
+// a new request; keyholder and gap only apply to days that go from a working
+// shift to leave, and day-full to days that newly take a place. Returns { error } for something firm, or
 // { problems } the manager can allow.
 function checkEdits(data, updated) {
   const { requests, labels, members } = data;
@@ -438,9 +448,10 @@ function checkEdits(data, updated) {
   const others = requests.filter(r => !ids.has(r.id));
   const entries = updated.map(u => ({ date: u.date, type: u.type }));
   const newLeave = updated.filter(u => SHIFT_CODES.includes(originals.get(u.id).type) && !SHIFT_CODES.includes(u.type)).map(u => ({ date: u.date, type: u.type }));
+  const newPlaces = updated.filter(u => !takesPlace(originals.get(u.id)) && takesPlace(u)).map(u => ({ date: u.date, type: u.type }));
   const error = leftError(member, entries) || phDayError(labels, entries) || leaveBalanceError(others, labels, member, entries);
   if (error) return { error };
-  return { problems: rosterProblems({ ...data, requests: others }, member, entries, { newLeave, before: requests }) };
+  return { problems: rosterProblems({ ...data, requests: others }, member, entries, { newLeave, newPlaces, before: requests }) };
 }
 function overrideNote(problems, reason) { return { rules: problems.map(p => p.rule), reason: reason.trim(), at: new Date().toISOString() }; }
 
@@ -460,7 +471,8 @@ function rosterIssues({ requests, members, labels, settings }, from) {
   byDate.forEach((rs, date) => {
     if (date < from) return;
     const away = rs.filter(countsAsLeave);
-    if (away.length > settings.maxSlotsPerDay) add("full", date, `${away.length} people off, limit ${settings.maxSlotsPerDay}: ${away.map(r => nameOf(r.memberId)).join(", ")}`, away);
+    const placed = away.filter(takesPlace);
+    if (placed.length > settings.maxSlotsPerDay) add("full", date, `${placed.length} people off, limit ${settings.maxSlotsPerDay}: ${placed.map(r => nameOf(r.memberId)).join(", ")}`, placed);
     const keys = away.filter(r => members.find(m => m.id === r.memberId)?.isKeyholder);
     if (new Set(keys.map(r => r.memberId)).size > 1) add("keyholder", date, `Keyholders off together: ${keys.map(r => nameOf(r.memberId)).join(", ")}`, keys);
     rs.filter(r => !phDayTypeOk(labels, date, r.type)).forEach(r => add("ph", date, `${nameOf(r.memberId)} has ${r.type} on a public holiday, should be PH`, [r]));
@@ -518,16 +530,17 @@ function starterCode() { return String(1000 + (crypto.getRandomValues(new Uint32
 // requests count as used. `requests` must not already contain the entries.
 function leaveBalanceError(requests, labels, member, entries) {
   const days = n => `${n} day${n !== 1 ? "s" : ""}`;
-  // GPL: only members with an entitlement, only inside their window, never
-  // over the (not yearly) cap.
-  const gplEntries = entries.filter(e => e.type === "GPL");
-  if (gplEntries.length) {
-    if (!hasGpl(member)) return `${member.name || "This member"} has no GPL entitlement.`;
+  // PL and SPL: only members with an entitlement, only inside their window,
+  // never over the (not yearly) total.
+  for (const t of PARENTAL_KEYS) {
+    const es = entries.filter(e => e.type === t);
+    if (!es.length) continue;
+    if (!parentalTotal(member, t)) return `${member.name || "This member"} has no ${t} entitlement.`;
     const { gplStart, gplEnd } = member;
-    const outside = gplEntries.filter(e => (gplStart && e.date < gplStart) || (gplEnd && e.date > gplEnd));
-    if (outside.length) return `GPL can only be taken${gplStart ? ` from ${fmtDate(gplStart)}` : ""}${gplEnd ? ` until ${fmtDate(gplEnd)}` : ""}. Not allowed on: ${outside.slice(0, 3).map(e => fmtDate(e.date)).join(", ")}${outside.length > 3 ? ` and ${outside.length - 3} more` : ""}.`;
-    const gplLeft = (Number(member.gplBalance) || 0) - gplTaken(requests, member.id);
-    if (gplEntries.length > gplLeft) return `Not enough GPL: ${days(Math.max(gplLeft, 0))} left, ${gplEntries.length} requested.`;
+    const outside = es.filter(e => (gplStart && e.date < gplStart) || (gplEnd && e.date > gplEnd));
+    if (outside.length) return `${t} can only be taken${gplStart ? ` from ${fmtDate(gplStart)}` : ""}${gplEnd ? ` until ${fmtDate(gplEnd)}` : ""}. Not allowed on: ${listDates(outside.map(e => e.date))}.`;
+    const left = parentalTotal(member, t) - parentalTaken(requests, member.id, t);
+    if (es.length > left) return `Not enough ${t}: ${days(Math.max(left, 0))} left, ${es.length} requested.`;
   }
   const years = [...new Set(entries.map(e => Number(e.date.slice(0, 4))))];
   for (const y of years) {
@@ -675,7 +688,7 @@ export default function App() {
     const take = (key, setter, map = x => x) => rows => { const v = map(rows); if (!same(v, dataRef.current[key])) put(key, setter, v); };
     const results = await Promise.allSettled([
       loadTable("leave_members").then(take("members", setMembers, byOrder)),
-      loadTable("leave_requests").then(take("requests", setRequests)),
+      loadTable("leave_requests").then(take("requests", setRequests, withParentalTypes)),
       loadTable("leave_labels").then(take("labels", setLabels)),
       loadTable("leave_locked_ranges").then(take("lockedRanges", setLockedRanges)),
       loadSettings().then(take("settings", setSettings, v => ({ maxSlotsPerDay: 3, ...v }))),
@@ -926,7 +939,7 @@ function YourCard({ meMember, requests, labels, planYear, onSwitchUser }) {
     { type: "AL", n: b.alLeft, note: `left of ${b.alTotal}` },
     { type: "PH", n: Math.max(b.ph, 0), note: `for ${b.month.slice(0, 3)}` },
     b.hasCcl && { type: "CCL", n: b.ccl, note: `for ${b.month.slice(0, 3)}` },
-    b.gpl && { type: "GPL", n: b.gpl.left, note: `left of ${b.gpl.total}` },
+    ...(b.parental?.types || []).map(t => ({ type: t.type, n: t.left, note: `left of ${t.total}` })),
   ].filter(Boolean);
   return (
     <section aria-label={`${meMember.name}'s leave`} className="bg-white rounded-sm border border-slate-200 shadow-sm">
@@ -1051,7 +1064,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span>Public holiday</span>
         <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span>Event</span>
         <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-slate-200 border border-slate-300"></span>Full or locked</span>
-        <span>2/{settings.maxSlotsPerDay} means 2 of {settings.maxSlotsPerDay} places taken that day.</span>
+        <span>2/{settings.maxSlotsPerDay} means 2 of {settings.maxSlotsPerDay} places taken that day. PL and SPL don't take a place.</span>
       </div>
     </div>
   );
@@ -1079,7 +1092,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requestsByDate, members
           const rank = r => (SHIFT_CODES.includes(r.type) ? 2 : r.status === "pending" ? 1 : 0);
           const dayReqs = allDayReqs.filter(r => r.status !== "rejected").sort((a, b) => rank(a) - rank(b));
           // Slots = pending + approved leave (working shifts A/C don't take one).
-          const used = allDayReqs.filter(countsAsLeave).length;
+          const used = allDayReqs.filter(takesPlace).length;
           const max = settings.maxSlotsPerDay;
           const full = used >= max;
           const isToday = dateStr === today;
@@ -1301,7 +1314,7 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
                 );
               })}
             </ul>
-            {rows.length > 2 && <p className={`text-xs mt-1.5 ${off < min || off > max ? "text-amber-800 font-medium" : "text-slate-600"}`}>{off} OFF in {rows.length} days. {min === max ? `Needs ${min}.` : min ? `Needs ${min} to ${max}.` : `Up to ${max} allowed.`}</p>}
+            {rows.length > 2 && <p className={`text-xs mt-1.5 ${off < min || off > max ? "text-amber-800 font-medium" : "text-slate-600"}`}>{off} OFF in {rows.length} days. {offRangeText(rows.length)}</p>}
           </div>
           <label className="block text-xs font-medium text-slate-600">Reason for {fmtDate(request.date)} (optional)
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm font-normal text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></label>
@@ -1317,7 +1330,7 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
 function DayModal({ dateStr, requests, members, labels, settings, updateRequests, updateMembers, lockedSet, lockedRanges, onClose, onSelectMember, selectedMemberId, alUsed, phUsed, cclUsed, allRequests, onRequestLeave, managerAuthed, me, refresh, showToast }) {
   const dayRequests = requests.filter(r => r.date === dateStr);
   const dayLabels = (labels || []).filter(l => l.date === dateStr);
-  const slotsUsed = dayRequests.filter(countsAsLeave).length;
+  const slotsUsed = dayRequests.filter(takesPlace).length;
   const full = slotsUsed >= settings.maxSlotsPerDay;
   const date = parseDateStr(dateStr);
   const dateYear = date.getFullYear();
@@ -1433,7 +1446,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
               {(selectedMember.cclBalance || 0) > 0 && (usesNewRules(dateYear)
                 ? <div className="flex justify-between"><span>CCL in {MONTH_NAMES[date.getMonth()]}:</span><span className="font-semibold text-slate-700">{Math.max(memberCclLedger(allRequests, selectedMember, dateYear)[date.getMonth()].left, 0)} available (of {selectedMember.cclBalance} a year)</span></div>
                 : <div className="flex justify-between"><span>CCL balance:</span><span className="font-semibold text-slate-700">{Math.max((selectedMember.cclBalance || 0) - cclUsed(selectedMember.id, dateYear), 0)} left ({cclUsed(selectedMember.id, dateYear)} used of {selectedMember.cclBalance || 0})</span></div>)}
-              {hasGpl(selectedMember) && <div className="flex justify-between"><span>GPL balance:</span><span className="font-semibold text-slate-700">{Math.max(selectedMember.gplBalance - gplTaken(allRequests, selectedMember.id), 0)} left of {selectedMember.gplBalance}{selectedMember.gplEnd ? ` (by ${fmtDate(selectedMember.gplEnd)})` : ""}</span></div>}
+              {parentalTypesOf(selectedMember).map(t => <div key={t} className="flex justify-between"><span>{t} balance:</span><span className="font-semibold text-slate-700">{Math.max(parentalTotal(selectedMember, t) - parentalTaken(allRequests, selectedMember.id, t), 0)} left of {parentalTotal(selectedMember, t)}{selectedMember.gplEnd ? ` (by ${fmtDate(selectedMember.gplEnd)})` : ""}</span></div>)}
             </div>}
             <div className="text-xs font-semibold text-slate-600 mb-1">All leave requests in {dateYear}</div>
             <div className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
@@ -1487,21 +1500,29 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const phRemaining = (selectedMember?.phBalance || 0) - phUsedCount;
   const cclUsedCount = selectedMember ? memberYearRequests(requests, memberId, "CCL", parseDateStr(start || initialDate).getFullYear()).length : 0;
   const cclRemaining = (selectedMember?.cclBalance || 0) - cclUsedCount;
-  const gplRemaining = selectedMember ? (Number(selectedMember.gplBalance) || 0) - gplTaken(requests, memberId) : 0;
 
   const range = parseDateStr(end) >= parseDateStr(start) ? dateRangeArr(start, end) : [];
   // On a Public Holiday (a day carrying a "PH..." label) the only allowed types
   // are PH itself or a working shift (A/C). Anything else picked for that day is
   // automatically booked as PH, and the per-day dropdown only offers those.
   function allowedOn(d, t) { return phDayTypeOk(labels, d, t); }
-  function getType(d) { const t = dayTypes[d] || bulkType; return allowedOn(d, t) ? t : "PH"; }
+  // OFF on the same weekdays throughout, so a long leave needn't be set day by
+  // day. A type picked for one date still wins.
+  const [offWeekdays, setOffWeekdays] = useState([]); // 0 = Monday
+  const weekdayOf = d => (parseDateStr(d).getDay() + 6) % 7;
+  const weeklyOff = range.length >= 7 ? offWeekdays : [];
+  function getType(d) { const t = dayTypes[d] || (weeklyOff.includes(weekdayOf(d)) ? "OFF" : bulkType); return allowedOn(d, t) ? t : "PH"; }
   function setDayType(d, t) { setDayTypes(p => ({ ...p, [d]: t })); }
-  function applyBulk() { const n = {}; range.forEach(d => { n[d] = bulkType; }); setDayTypes(n); }
+  function applyBulk() { setDayTypes({}); setOffWeekdays([]); }
+  function toggleOffWeekday(w) {
+    setOffWeekdays(ws => ws.includes(w) ? ws.filter(x => x !== w) : [...ws, w]);
+    setDayTypes(p => Object.fromEntries(Object.entries(p).filter(([d]) => weekdayOf(d) !== w)));
+  }
+  const offInRange = range.filter(d => getType(d) === "OFF").length;
 
   const alDaysInRange = range.filter(d => getType(d) === "AL").length;
   const phDaysInRange = range.filter(d => getType(d) === "PH").length;
   const cclDaysInRange = range.filter(d => getType(d) === "CCL").length;
-  const gplDaysInRange = range.filter(d => getType(d) === "GPL").length;
 
   // From 2027 the balance box describes the year (and month) of the start date.
   const startDate = parseDateStr(start || initialDate);
@@ -1705,14 +1726,15 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   </span>
                 </div>
               )}
-              {hasGpl(selectedMember) && (
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.dot }}></span>Parental Leave (GPL){selectedMember.gplStart && selectedMember.gplEnd ? ` · ${fmtDate(selectedMember.gplStart)}–${fmtDate(selectedMember.gplEnd)}` : ""}</span>
-                  <span className={`text-xs font-semibold flex items-center gap-1 ${gplDaysInRange > gplRemaining ? "text-red-600" : gplRemaining === 0 ? "text-hunter-600" : "text-hunter-700"}`}>
-                    {gplRemaining} left{gplDaysInRange > 0 ? ` · using ${gplDaysInRange}` : ""}{gplDaysInRange > gplRemaining && <><AlertTriangle size={11} />insufficient</>}
-                  </span>
-                </div>
-              )}
+              {parentalTypesOf(selectedMember).map(t => {
+                const left = parentalTotal(selectedMember, t) - parentalTaken(requests, memberId, t), using = range.filter(d => getType(d) === t).length;
+                return (
+                  <div key={t} className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-600 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block shrink-0" style={{ backgroundColor: LEAVE_TYPES[t].dot }}></span>{LEAVE_TYPES[t].full} ({t}){selectedMember.gplEnd ? `, by ${fmtDate(selectedMember.gplEnd)}` : ""}</span>
+                    <span className={`text-xs font-semibold flex items-center gap-1 shrink-0 ${using > left ? "text-red-600" : "text-hunter-700"}`}>{left} left{using > 0 ? ` · using ${using}` : ""}{using > left && <AlertTriangle size={11} />}</span>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -1726,6 +1748,12 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
             <button onClick={applyBulk} className="btn btn-secondary">Apply to all</button>
           </div>
+          {range.length >= 7 && (
+            <div role="group" aria-label="OFF every week on">
+              <div className="text-xs font-medium text-slate-600 mb-1">OFF every week on</div>
+              <div className="grid grid-cols-7 gap-1">{DAY_NAMES.map((n, w) => <button key={n} type="button" aria-pressed={offWeekdays.includes(w)} onClick={() => toggleOffWeekday(w)} className={`min-h-[40px] rounded-sm border text-[13px] font-semibold transition ${offWeekdays.includes(w) ? "bg-hunter-700 border-hunter-700 text-white" : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"}`}>{n}</button>)}</div>
+            </div>
+          )}
           {range.length > 0 && (
             <div>
               <label className="text-xs font-medium text-slate-600">Per-day leave type</label>
@@ -1733,7 +1761,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                 {range.map(d => {
                   const date = parseDateStr(d);
                   const dLocked = isDateLocked(d, lockedSet);
-                  const dFull = !SHIFT_CODES.includes(getType(d)) && requests.filter(r => r.date === d && countsAsLeave(r)).length >= settings.maxSlotsPerDay;
+                  const dFull = takesPlace({ type: getType(d) }) && requests.filter(r => r.date === d && takesPlace(r)).length >= settings.maxSlotsPerDay;
                   const dLabels = (labels || []).filter(l => l.date === d);
                   return (
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : dFull ? "bg-slate-100" : ""}`}>
@@ -1752,6 +1780,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   );
                 })}
               </div>
+              {range.length > 2 && <p className={`text-xs mt-1.5 ${offInRange < minOffFor(range.length) || offInRange > maxOffFor(range.length) ? "text-amber-800 font-medium" : "text-slate-600"}`}>{offInRange} OFF in {range.length} days. {offRangeText(range.length)}</p>}
               <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Every full 7 days needs at least 2, on any days of the leave. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
@@ -1926,10 +1955,10 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
       const people = members.filter(m => isActive(m, `${ms}-01`) || mr.some(r => r.memberId === m.id));
       const count = (m, t) => memberYearRequests(requests, m.id, t, year).length;
       const balances = people.map(m => {
-        const al = alEntitlementOf(m, year), gpl = hasGpl(m);
+        const al = alEntitlementOf(m, year);
         const phLeft = usesNewRules(year) ? memberPhLedger(requests, labels, m.id, year)[month].left : (Number(m.phBalance) || 0) - count(m, "PH");
         return [m.name, al, count(m, "AL"), usesNewRules(year) ? alLeftOf(requests, m, year) : al - count(m, "AL"), count(m, "PH"), phLeft, Number(m.cclBalance) || 0, count(m, "CCL"),
-          ...(gpl ? [Number(m.gplBalance), gplTaken(requests, m.id), Number(m.gplBalance) - gplTaken(requests, m.id)] : [null, null, null])];
+          ...PARENTAL_KEYS.flatMap(t => { const total = parentalTotal(m, t), used = parentalTaken(requests, m.id, t); return total ? [total, used, total - used] : [null, null, null]; })];
       });
       // Excel stores dates without a time zone, so build them as UTC midnight.
       const day = d => new Date(`${d.slice(0, 10)}T00:00:00Z`);
@@ -1953,7 +1982,7 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
           <div className="space-y-2">
             {pappr.map(r => {
               const m = members.find(mm => mm.id === r.memberId);
-              const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x) && countsAsLeave(x));
+              const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x) && takesPlace(x));
               const removing = removingIds.has(r.id);
               return (
                 <div key={r.id} className="reduced-motion-fade grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ gridTemplateRows: removing ? "0fr" : "1fr", opacity: removing ? 0 : 1 }}>
@@ -2017,7 +2046,7 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
 }
 
 // ---------- Team Members ----------
-const TEAM_GRID = "md:grid-cols-[minmax(110px,1fr)_190px_48px_48px_48px_minmax(170px,1.3fr)_20px] gap-x-4 items-center";
+const TEAM_GRID = "md:grid-cols-[minmax(110px,1fr)_170px_36px_36px_36px_36px_minmax(170px,1.5fr)_20px] gap-x-4 items-center";
 // Records the last day of someone who is leaving. Their history stays; only
 // bookings after that day go, which frees those places for the team.
 function LeavingForm({ member, requests, onSave, onCancel }) {
@@ -2056,7 +2085,7 @@ function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUse
   function updateAlBal(id, v) { updateMembers(ms => ms.map(m => m.id !== id ? m : newRules ? setYearField(m, "alEntitlements", v) : { ...m, alBalance: Number(v) || 0 })); }
   function updatePhBal(id, v) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, phBalance: Number(v) || 0 } : m)); }
   function updateCclBal(id, v) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, cclBalance: Number(v) || 0 } : m)); }
-  function updateGpl(id, patch) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, ...patch } : m)); }
+  function updateParental(id, patch) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, ...patch } : m)); }
   function updateAlActual(id, v) { updateMembers(ms => ms.map(m => m.id !== id ? m : newRules ? setYearField(m, "alActuals", v) : { ...m, alActual: Number(v) || 0 })); }
   function updatePhActual(id, v) { updateMembers(ms => ms.map(m => m.id === id ? { ...m, phActual: Number(v) || 0 } : m)); }
   function plannedAhead(memberId, type) { return plannedAheadCount(requests, memberId, type, currentYear); }
@@ -2119,7 +2148,7 @@ function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUse
         </div>
       )}
       <div className="border-t border-slate-200 divide-y divide-slate-200">
-        <div className={`hidden md:grid ${TEAM_GRID} px-2 py-1.5 text-xs text-slate-600`} aria-hidden="true"><span>Name</span><span>Annual leave left</span><span>PH</span><span>CCL</span><span>GPL</span><span>To check</span><span></span></div>
+        <div className={`hidden md:grid ${TEAM_GRID} px-2 py-1.5 text-xs text-slate-600`} aria-hidden="true"><span>Name</span><span>Annual leave left</span><span>PH</span><span>CCL</span><span>PL</span><span>SPL</span><span>To check</span><span></span></div>
         {rows.map(({ m, b, flags, code }) => {
           const i = members.findIndex(x => x.id === m.id);
           const open = openId === m.id;
@@ -2140,11 +2169,11 @@ function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUse
               <button onClick={() => setOpenId(open ? null : m.id)} aria-expanded={open} className={`w-full text-left px-2 py-2.5 min-h-[48px] hover:bg-slate-50 transition flex flex-wrap gap-y-1 md:grid ${TEAM_GRID} ${open ? "bg-slate-50" : ""}`}>
                 <span className="font-semibold text-slate-800 text-[15px] flex items-center gap-1.5 min-w-0 flex-1 md:flex-none"><span className="truncate">{m.name}</span>{m.isKeyholder && <Key size={14} className="text-amber-600 shrink-0" aria-label="Keyholder" />}{!m.passcode && <Unlock size={14} className="text-amber-700 shrink-0" aria-label="No passcode" />}</span>
                 <span className="hidden md:flex items-center gap-2 text-sm text-slate-700 tabular-nums"><span className="w-[72px]"><b className="font-semibold text-slate-900">{b.alLeft}</b> of {b.alTotal}</span><span className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden"><span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, (b.alLeft / Math.max(b.alTotal, 1)) * 100))}%`, backgroundColor: LEAVE_TYPES.AL.dot }}></span></span></span>
-                {[b.ph, b.hasCcl ? b.ccl : null, b.gpl ? b.gpl.left : null].map((n, k) => <span key={k} className={`hidden md:block text-sm tabular-nums ${n === null ? "text-slate-600" : "text-slate-900 font-semibold"}`}>{n === null ? "–" : n}</span>)}
+                {[b.ph, b.hasCcl ? b.ccl : null, ...PARENTAL_KEYS.map(t => b.parental?.types.find(x => x.type === t)?.left ?? null)].map((n, k) => <span key={k} className={`hidden md:block text-sm tabular-nums ${n === null ? "text-slate-600" : "text-slate-900 font-semibold"}`}>{n === null ? "–" : n}</span>)}
                 <span className="hidden md:flex flex-wrap gap-x-3">{code}{flags.map(f => <Flag key={f.text} {...f} />)}</span>
                 <ChevronDown size={16} className={`text-slate-500 transition-transform shrink-0 ${open ? "rotate-180" : ""}`} />
                 <span className="md:hidden w-full flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700 tabular-nums">
-                  {[["AL", b.alLeft], ["PH", b.ph], b.hasCcl && ["CCL", b.ccl], b.gpl && ["GPL", b.gpl.left]].filter(Boolean).map(([t, n]) => <span key={t} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[t].dot }}></span>{t} <b className="font-semibold text-slate-900">{n}</b></span>)}
+                  {[["AL", b.alLeft], ["PH", b.ph], b.hasCcl && ["CCL", b.ccl], ...(b.parental?.types || []).map(t => [t.type, t.left])].filter(Boolean).map(([t, n]) => <span key={t} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: LEAVE_TYPES[t].dot }}></span>{t} <b className="font-semibold text-slate-900">{n}</b></span>)}
                 </span>
                 {(code || flags.length > 0) && <span className="md:hidden w-full flex flex-wrap gap-x-3">{code}{flags.map(f => <Flag key={f.text} {...f} />)}</span>}
               </button>
@@ -2206,18 +2235,21 @@ function TeamPanel({ allMembers, updateMembers, requests, updateRequests, cclUse
                 <input type="number" value={m.cclBalance || 0} onChange={e => updateCclBal(m.id, e.target.value)} className={inp} />
                 {(m.cclBalance || 0) > 0 ? <span className="text-slate-700 font-medium">{cr} {newRules ? `available in ${MONTH_NAMES[planMonthIdx]} (of ${m.cclBalance || 0} a year)` : "left"}</span> : <span className="text-slate-600">days a year. Leave at 0 if not eligible.</span>}
               </div>
-              <div className="flex items-center gap-1.5 text-xs mt-2 flex-wrap">
-                <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES.GPL.dot }}></span>
-                <span className="text-slate-600 font-medium" title="Govt-Paid Parental Leave — leave at 0 for anyone not entitled">GPL:</span>
-                <input type="number" min="0" value={m.gplBalance || 0} onChange={e => updateGpl(m.id, { gplBalance: Math.max(0, Number(e.target.value) || 0) })} className={inp} />
-                {hasGpl(m) && <>
-                  <span className="text-slate-600">from</span>
-                  <input type="date" value={m.gplStart || ""} onChange={e => updateGpl(m.id, { gplStart: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
-                  <span className="text-slate-600">to</span>
-                  <input type="date" value={m.gplEnd || ""} onChange={e => updateGpl(m.id, { gplEnd: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
-                  <span className="text-hunter-700 font-medium">{Math.max(m.gplBalance - gplTaken(requests, m.id), 0)} left</span>
-                </>}
+              <div className="flex items-center gap-x-4 gap-y-2 text-xs mt-2 flex-wrap">
+                {PARENTAL_KEYS.map(t => (
+                  <label key={t} className="flex items-center gap-1.5 text-slate-700 font-medium">
+                    <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: LEAVE_TYPES[t].dot }}></span>{t} days:
+                    <input type="number" min="0" aria-label={`${LEAVE_TYPES[t].full} days for ${m.name}`} value={parentalTotal(m, t)} onChange={e => updateParental(m.id, { [PARENTAL_FIELDS[t]]: Math.max(0, Number(e.target.value) || 0) })} className={inp} />
+                    {parentalTotal(m, t) > 0 && <span className="text-slate-600 font-normal">{Math.max(parentalTotal(m, t) - parentalTaken(requests, m.id, t), 0)} left</span>}
+                  </label>
+                ))}
               </div>
+              {parentalTypesOf(m).length > 0 ? <div className="flex items-center gap-1.5 text-xs text-slate-700 mt-2 flex-wrap">
+                PL and SPL can be used from
+                <input type="date" aria-label={`PL and SPL start for ${m.name}`} value={m.gplStart || ""} onChange={e => updateParental(m.id, { gplStart: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
+                to
+                <input type="date" aria-label={`PL and SPL end for ${m.name}`} value={m.gplEnd || ""} onChange={e => updateParental(m.id, { gplEnd: e.target.value || null })} className="border border-slate-200 rounded-sm px-1.5 py-1 text-xs" />
+              </div> : <p className="text-xs text-slate-600 mt-1">Paternity and Shared Parental Leave, in working days: 1 week is 5 days. Leave at 0 if not eligible.</p>}
               </div>}
             </div>
           );

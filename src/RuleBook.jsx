@@ -12,7 +12,7 @@ function sections(settings, r) {
       ["Your passcode", "You need your own passcode to request, change or delete your leave. If you forget it, ask the manager for a starter code."],
     ] },
     { title: "How many people can be off", items: [
-      [`${settings.maxSlotsPerDay} people a day`, `At most ${settings.maxSlotsPerDay} people can be off on the same day, first come, first served. OFF days count. Working shifts (A and C) don't.`],
+      [`${settings.maxSlotsPerDay} people a day`, `At most ${settings.maxSlotsPerDay} people can be off on the same day, first come, first served. OFF days count. Working shifts (A and C), PL and SPL don't.`],
       ["Keyholders", "Two keyholders can't be off on the same day."],
     ] },
     { title: "OFF days", items: [
@@ -26,7 +26,8 @@ function sections(settings, r) {
       ["Leave on a public holiday", "It must be booked as PH, unless you're working a shift."],
       ["CCL · Child Care Leave", "For eligible staff. It builds up through the year and can't be taken in advance."],
       ["RO · Time in-lieu Off", "Always needs the manager's approval. It stays pending until then."],
-      ["GPL · Parental Leave", "Only for staff the manager has set up, within their own dates and number of days."],
+      ["PL · Paternity Leave", "Only for staff the manager has set up, within their own dates and number of days."],
+      ["SPL · Shared Parental Leave", "Same as PL. Use up your PL first, then SPL."],
       ["BL · Birthday Leave", "Follows the same daily limit and OFF-day rules as other leave."],
     ] },
   ];

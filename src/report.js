@@ -2,8 +2,9 @@ import writeXlsxFile from "write-excel-file/browser";
 
 const HEAD = "#12301C", LIGHT = "#E8EDEA", LINE = "#C9D3CC", GOLD = "#F6DFAE", WEEKEND = "#F3F5F4", RED = "#B42318";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const LEAVE_COLS = ["OFF", "AL", "PH", "CCL", "GPL", "BL", "RO"];
+const LEAVE_COLS = ["OFF", "AL", "PH", "CCL", "PL", "SPL", "BL", "RO"];
 const SHIFTS = ["A", "C"];
+const NO_PLACE = [...SHIFTS, "PL", "SPL"]; // don't count towards the daily limit
 const box = { borderStyle: "thin", borderColor: LINE };
 const head = (value, extra) => ({ value, fontWeight: "bold", color: "#FFFFFF", backgroundColor: HEAD, align: "center", ...box, ...extra });
 
@@ -24,7 +25,7 @@ function rosterSheet({ monthName, year, month, people, requests, labels, limit, 
   };
   const rows = [
     [{ value: `Leave roster, ${monthName} ${year}`, fontWeight: "bold", fontSize: 14 }],
-    [{ value: "Brackets, like (RO), mean waiting for approval. Those aren't in each person's totals.", color: "#475569" }],
+    [{ value: "Brackets, like (RO), mean waiting for approval. Those aren't in each person's totals. Places taken leaves out PL, SPL and shifts.", color: "#475569" }],
     [head("", { align: "left" }), ...list.map(d => head(WEEKDAYS[new Date(year, month, d).getDay()])), ...LEAVE_COLS.map(() => head("")), head("")],
     [head("Name", { align: "left" }), ...list.map(d => head(d)), ...LEAVE_COLS.map(t => head(t)), head("Total")],
   ];
@@ -47,11 +48,11 @@ function rosterSheet({ monthName, year, month, people, requests, labels, limit, 
   });
   const total = { fontWeight: "bold", backgroundColor: LIGHT, align: "center", ...box };
   rows.push([
-    { ...total, value: `Away (limit ${limit})`, align: "left" },
+    { ...total, value: `Places (max ${limit})`, align: "left" },
     ...list.map((d, k) => {
       const c = col(k + 2), range = `${c}${FIRST}:${c}${last}`;
-      const away = people.filter(m => { const r = cell.get(`${m.id}|${key(d)}`); return r && !SHIFTS.includes(r.type); }).length;
-      return { ...total, value: away, type: Number, formula: `COUNTA(${range})-COUNTIF(${range},"A")-COUNTIF(${range},"C")`, color: away > limit ? RED : undefined };
+      const away = people.filter(m => { const r = cell.get(`${m.id}|${key(d)}`); return r && !NO_PLACE.includes(r.type); }).length;
+      return { ...total, value: away, type: Number, formula: `COUNTA(${range})${NO_PLACE.map(t => `-COUNTIF(${range},"${t}")`).join("")}`, color: away > limit ? RED : undefined };
     }),
     ...[...LEAVE_COLS, "Total"].map((t, k) => {
       const c = col(days + 2 + k);
@@ -86,7 +87,7 @@ export async function downloadReport(report) {
   const { monthName, year, month, balances, requestRows } = report;
   const blob = await writeXlsxFile([
     rosterSheet(report),
-    tableSheet("Balances", ["Name", `AL entitled ${year}`, "AL booked", "AL left", "PH booked", `PH left, end ${monthName.slice(0, 3)}`, "CCL a year", "CCL booked", "GPL total", "GPL booked", "GPL left"], [18, 12, 11, 9, 11, 12, 11, 12, 10, 12, 9], balances, { orientation: "landscape", stickyColumnsCount: 1 }),
+    tableSheet("Balances", ["Name", `AL entitled ${year}`, "AL booked", "AL left", "PH booked", `PH left, end ${monthName.slice(0, 3)}`, "CCL a year", "CCL booked", "PL total", "PL booked", "PL left", "SPL total", "SPL booked", "SPL left"], [18, 12, 11, 9, 11, 12, 11, 12, 9, 11, 8, 10, 12, 9], balances, { orientation: "landscape", stickyColumnsCount: 1 }),
     tableSheet("Requests", ["Date", "Day", "Name", "Type", "Status", "Reason", "Manager note", "Requested on"], [13, 7, 18, 26, 18, 30, 34, 14], requestRows, { orientation: "landscape" }),
   ], { fontFamily: "Calibri", fontSize: 11, features: [fitToWidth] }).toBlob();
   const url = URL.createObjectURL(blob);
