@@ -4,7 +4,7 @@ const HEAD = "#12301C", LIGHT = "#E8EDEA", LINE = "#C9D3CC", GOLD = "#F6DFAE", W
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LEAVE_COLS = ["OFF", "AL", "PH", "CCL", "PL", "SPL", "BL", "RO"];
 const SHIFTS = ["A", "C"];
-const ROSTER_ONLY = ["SL", "HL", "ML", "MRL", "CPL", "NPL", "BT", "TR"]; // recorded from the final roster
+const ROSTER_ONLY = ["NPL", "TR"]; // recorded from the final roster
 const NO_PLACE = [...SHIFTS, "PL", "SPL", ...ROSTER_ONLY]; // don't count towards the daily limit
 const box = { borderStyle: "thin", borderColor: LINE };
 const head = (value, extra) => ({ value, fontWeight: "bold", color: "#FFFFFF", backgroundColor: HEAD, align: "center", ...box, ...extra });

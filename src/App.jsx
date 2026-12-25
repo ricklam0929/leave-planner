@@ -87,7 +87,7 @@ const LEAVE_TYPES = {
   PL:  { label: "PL",  full: "Paternity Leave",    bg: "#B2DFD8", ink: "#0B433E", line: "#7FC4B9", dot: "#1F8A7F" },
   SPL: { label: "SPL", full: "Shared Parental Leave", bg: "#DDE5AE", ink: "#39430C", line: "#BECB78", dot: "#8A9A2B" },
   // Only ever recorded from the final roster: can't be requested, and use no balance.
-  ...Object.fromEntries(Object.entries({ SL: "Sick Leave", HL: "Hospital Leave", ML: "Maternity Leave", MRL: "Marriage Leave", CPL: "Compassionate Leave", NPL: "No Pay Leave", BT: "Business Trip", TR: "Training" })
+  ...Object.fromEntries(Object.entries({ NPL: "No Pay Leave", TR: "Training" })
     .map(([k, full]) => [k, { label: k, full, rosterOnly: true, bg: "#EAE6DD", ink: "#3F382A", line: "#CFC7B6", dot: "#8C8068" }])),
 };
 // One look for a leave type everywhere: solid for time off, outlined for a
@@ -589,6 +589,10 @@ function rosterIssues({ requests, members, labels, settings }, from) {
 // and shifts are only read to see that leave booked there wasn't taken: they
 // are never written, and OFF or shift rows already in the app are left alone.
 const ROSTER_WORKING = ["A", "B", "C", "F", "OFF"];
+// Codes the manager wants skipped: never recorded, and whatever is booked that
+// day stays (so AL booked on a sick day is still used). RO bookings already in
+// the app are left alone too, unless the roster has another leave that day.
+const ROSTER_IGNORED = ["SL", "HL", "CPL", "ML", "MRL", "BT", "RO"];
 const nameWords = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const nameKey = s => nameWords(s).sort().join(" ");
 // Who each roster name is: the match saved last time, the same name, or the
@@ -612,7 +616,7 @@ function matchRosterNames(names, members) {
 // Compares one month of the roster with the bookings. `links` maps roster name
 // to member id. Each change: bookings to drop, and the type to record if any.
 function rosterPlan(requests, month, links) {
-  const changes = [], blanks = [], unknown = [], sickOnAl = [];
+  const changes = [], blanks = [], unknown = [], ignored = [];
   const booked = new Map();
   requests.forEach(r => { if (r.status !== "rejected") { const k = `${r.memberId}|${r.date}`; booked.set(k, [...(booked.get(k) || []), r]); } });
   month.people.forEach(p => {
@@ -624,18 +628,22 @@ function rosterPlan(requests, month, links) {
       const at = { memberId, date };
       if (!code) { blanks.push(at); return; }
       if (ROSTER_WORKING.includes(code)) {
-        const drop = have.filter(r => r.type !== "OFF" && !SHIFT_CODES.includes(r.type));
+        const drop = have.filter(r => !["OFF", "RO"].includes(r.type) && !SHIFT_CODES.includes(r.type));
         if (drop.length) changes.push({ ...at, from: drop, to: null, code });
         return;
       }
+      if (ROSTER_IGNORED.includes(code)) {
+        // Worth a look when it leaves a balance day used.
+        const kept = have.find(r => !["OFF", "RO"].includes(r.type) && !SHIFT_CODES.includes(r.type));
+        if (kept) ignored.push({ ...at, code, type: kept.type });
+        return;
+      }
       if (!LEAVE_TYPES[code]) { unknown.push({ ...at, code }); return; }
-      // Sick leave isn't granted on an AL day: the AL stays used.
-      if (code === "SL" && have.some(r => r.type === "AL")) { sickOnAl.push(at); return; }
       if (have.length === 1 && have[0].type === code && isApproved(have[0])) return;
       changes.push({ ...at, from: have, to: code, code });
     });
   });
-  return { changes, blanks, unknown, sickOnAl };
+  return { changes, blanks, unknown, ignored };
 }
 // The bookings after a plan, and what it takes to put them back.
 function applyRosterPlan(requests, changes) {
@@ -2271,7 +2279,7 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
     const after = people.filter(m => nameFor.has(m.id)).map(old => {
       const m = updateMember(old);
       const taken = {};
-      result.requests.forEach(r => { if (r.memberId === m.id && r.date.startsWith(ym) && r.status !== "rejected" && r.type !== "OFF" && !SHIFT_CODES.includes(r.type)) taken[r.type] = (taken[r.type] || 0) + 1; });
+      result.requests.forEach(r => { if (r.memberId === m.id && r.date.startsWith(ym) && r.status !== "rejected" && !["OFF", "RO"].includes(r.type) && !SHIFT_CODES.includes(r.type)) taken[r.type] = (taken[r.type] || 0) + 1; });
       return { m, taken, al: alLeftOf(result.requests, m, year), ph: usesNewRules(year) ? memberPhLedger(result.requests, data.labels, m.id, year)[Number(ym.slice(5)) - 1].left : null, over: overBalances(m, result.requests, data.labels, year) };
     });
     return {
@@ -2321,7 +2329,7 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
   return (
     <section aria-label="Final roster">
       <h2 className="panel-title">Final roster</h2>
-      <p className="text-sm text-slate-600 mt-1 mb-3">Upload the finished roster to correct the leave taken that month and everyone's balance. OFF days and shifts aren't changed. You'll see every change first.</p>
+      <p className="text-sm text-slate-600 mt-1 mb-3">Upload the finished roster to correct the leave taken that month and everyone's balance. OFF, shifts, {ROSTER_IGNORED.slice(0, -1).join(", ")} and {ROSTER_IGNORED[ROSTER_IGNORED.length - 1]} are ignored. You'll see every change first.</p>
       <input ref={input} type="file" aria-label="Roster file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e => { open(e.target.files[0]); e.target.value = ""; }} />
       {!book && <button onClick={() => input.current.click()} disabled={busy} className="btn btn-secondary">{busy ? "Working…" : "Choose roster file"}</button>}
       {error && <div role="alert" className="mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-sm p-2.5">{error}</div>}
@@ -2367,13 +2375,13 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
                   </li>))}</ul>
               </li>))}</ul>}
           </div>
-          {(view.plan.unknown.length > 0 || view.plan.blanks.length > 0 || view.plan.sickOnAl.length > 0 || view.missing.length > 0 || view.after.some(x => x.over.length > 0)) && <div>
+          {(view.plan.unknown.length > 0 || view.plan.blanks.length > 0 || view.plan.ignored.length > 0 || view.missing.length > 0 || view.after.some(x => x.over.length > 0)) && <div>
             <h3 className={h}>Please check</h3>
             <ul className={list}>
               {view.after.filter(x => x.over.length).map(x => <li key={`o${x.m.id}`} className="py-2"><span className="font-semibold">{x.m.name}</span> will have {x.over.join(", ")}. It will still be recorded.</li>)}
               {dates(view.plan.unknown).map(([id, xs]) => <li key={`u${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: code not recognised, so left as it is: {xs.map(x => `${x.code} on ${fmtDate(x.date)}`).join(", ")}.</li>)}
               {dates(view.plan.blanks).map(([id, xs]) => <li key={`b${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: blank on the roster, so left as it is: {listDates(xs.map(x => x.date))}.</li>)}
-              {dates(view.plan.sickOnAl).map(([id, xs]) => <li key={`s${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: SL on an AL day, so it stays AL: {listDates(xs.map(x => x.date))}.</li>)}
+              {dates(view.plan.ignored).map(([id, xs]) => <li key={`s${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: {xs.map(x => `${fmtDate(x.date)} is ${x.code} on the roster and stays ${x.type}`).join(", ")}.</li>)}
               {view.missing.length > 0 && <li className="py-2">Not on this roster, so not changed: {view.missing.map(m => m.name).join(", ")}.</li>}
             </ul>
           </div>}
