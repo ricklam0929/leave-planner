@@ -86,6 +86,9 @@ const LEAVE_TYPES = {
   RO:  { label: "RO", full: "Time in-lieu Off", bg: "#D5DAE1", ink: "#27303D", line: "#AEB7C3", dot: "#667080" },
   PL:  { label: "PL",  full: "Paternity Leave",    bg: "#B2DFD8", ink: "#0B433E", line: "#7FC4B9", dot: "#1F8A7F" },
   SPL: { label: "SPL", full: "Shared Parental Leave", bg: "#DDE5AE", ink: "#39430C", line: "#BECB78", dot: "#8A9A2B" },
+  // Only ever recorded from the final roster: can't be requested, and use no balance.
+  ...Object.fromEntries(Object.entries({ SL: "Sick Leave", HL: "Hospital Leave", ML: "Maternity Leave", MRL: "Marriage Leave", CPL: "Compassionate Leave", NPL: "No Pay Leave", BT: "Business Trip", TR: "Training" })
+    .map(([k, full]) => [k, { label: k, full, rosterOnly: true, bg: "#EAE6DD", ink: "#3F382A", line: "#CFC7B6", dot: "#8C8068" }])),
 };
 // One look for a leave type everywhere: solid for time off, outlined for a
 // working shift (someone who is in), dashed while waiting for approval.
@@ -98,7 +101,7 @@ function typeStyle(type, pending = false) {
 function TypeChip({ type, children, className = "" }) {
   return <span title={LEAVE_TYPES[type]?.full} className={`inline-flex items-center text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${className}`} style={typeStyle(type)}>{type}{children}</span>;
 }
-const LEAVE_KEYS = Object.keys(LEAVE_TYPES);
+const LEAVE_KEYS = Object.keys(LEAVE_TYPES).filter(k => !LEAVE_TYPES[k].rosterOnly);
 
 // Paternity Leave (PL) and Shared Parental Leave (SPL): one-off entitlements in
 // working days, given to specific members in Manager > Team, both to be used
@@ -267,7 +270,7 @@ function parentalRestDays(requests) {
 // them, don't: they run for weeks and are a legal entitlement, so they
 // shouldn't use up the team's places. (They still count as being away for the
 // keyholder rule.) `all` is every booking, needed to see what an OFF belongs to.
-function takesPlace(r, all) { return countsAsLeave(r) && !PARENTAL_FIELDS[r.type] && !parentalRestDays(all).has(`${r.memberId}|${r.date}`); }
+function takesPlace(r, all) { return countsAsLeave(r) && !LEAVE_TYPES[r.type]?.rosterOnly && !PARENTAL_FIELDS[r.type] && !parentalRestDays(all).has(`${r.memberId}|${r.date}`); }
 
 // ===================== Leave rules from 2027 =====================
 // AL is a per-year entitlement set per member (default 14). PH is earned
@@ -452,7 +455,7 @@ function offCapError(requests, member, entries, before = null) {
 }
 // Public holidays can only be booked as PH or a working shift.
 function phDayTypeOk(labels, dateStr, type) {
-  return type === "PH" || SHIFT_CODES.includes(type) || !(labels || []).some(l => l.date === dateStr && isPHLabel(l.text));
+  return type === "PH" || SHIFT_CODES.includes(type) || LEAVE_TYPES[type]?.rosterOnly || !(labels || []).some(l => l.date === dateStr && isPHLabel(l.text));
 }
 function phDayError(labels, entries) {
   const bad = entries.find(e => !phDayTypeOk(labels, e.date, e.type));
@@ -528,6 +531,9 @@ function rosterIssues({ requests, members, labels, settings }, from) {
   const live = requests.filter(r => r.status !== "rejected");
   const nameOf = id => members.find(m => m.id === id)?.name || "Unknown";
   const add = (rule, date, text, rs) => {
+    // A month whose final roster is in has been settled; only mistakes in the
+    // records themselves are worth raising.
+    if (settings.rosters?.[date.slice(0, 7)] && !["double", "balance"].includes(rule)) return;
     const ok = rs.map(r => r.override).find(o => o?.rules?.includes(rule));
     issues.push({ key: `${rule}|${date}|${rs.map(r => r.id).join()}`, rule, date, text, requests: rs, allowed: ok || null });
   };
@@ -578,6 +584,99 @@ function rosterIssues({ requests, members, labels, settings }, from) {
   });
   return issues.sort((a, b) => a.date.localeCompare(b.date));
 }
+// ===================== Final roster =====================
+// The uploaded roster decides what leave was really taken in its month. OFF
+// and shifts are only read to see that leave booked there wasn't taken: they
+// are never written, and OFF or shift rows already in the app are left alone.
+const ROSTER_WORKING = ["A", "B", "C", "F", "OFF"];
+const nameWords = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const nameKey = s => nameWords(s).sort().join(" ");
+// Who each roster name is: the match saved last time, the same name, or the
+// only person whose name in the app is part of it ("Rao" in "Jay Rao").
+// Returns Map(roster name -> { id, sure }); names it can't place are left out.
+function matchRosterNames(names, members) {
+  const found = new Map(), taken = new Set();
+  const claim = (name, m, sure) => { found.set(name, { id: m.id, sure }); taken.add(m.id); };
+  for (const test of [(n, m) => m.rosterName && nameKey(m.rosterName) === nameKey(n), (n, m) => nameKey(m.name) === nameKey(n)]) {
+    names.forEach(n => { const hits = members.filter(m => !taken.has(m.id) && test(n, m)); if (!found.has(n) && hits.length === 1) claim(n, hits[0], true); });
+  }
+  const within = (a, b) => a.length > 0 && a.every(w => b.includes(w));
+  const loose = (n, m) => within(nameWords(m.name), nameWords(n)) || within(nameWords(n), nameWords(m.name));
+  const left = names.filter(n => !found.has(n)), free = members.filter(m => !taken.has(m.id));
+  left.forEach(n => {
+    const hits = free.filter(m => loose(n, m));
+    if (hits.length === 1 && left.filter(x => loose(x, hits[0])).length === 1) claim(n, hits[0], false);
+  });
+  return found;
+}
+// Compares one month of the roster with the bookings. `links` maps roster name
+// to member id. Each change: bookings to drop, and the type to record if any.
+function rosterPlan(requests, month, links) {
+  const changes = [], blanks = [], unknown = [], sickOnAl = [];
+  const booked = new Map();
+  requests.forEach(r => { if (r.status !== "rejected") { const k = `${r.memberId}|${r.date}`; booked.set(k, [...(booked.get(k) || []), r]); } });
+  month.people.forEach(p => {
+    const memberId = links.get(p.name);
+    if (!memberId) return;
+    p.days.forEach(([date, raw]) => {
+      const code = /^PH(?![A-Z])/.test(raw) ? "PH" : raw;
+      const have = booked.get(`${memberId}|${date}`) || [];
+      const at = { memberId, date };
+      if (!code) { blanks.push(at); return; }
+      if (ROSTER_WORKING.includes(code)) {
+        const drop = have.filter(r => r.type !== "OFF" && !SHIFT_CODES.includes(r.type));
+        if (drop.length) changes.push({ ...at, from: drop, to: null, code });
+        return;
+      }
+      if (!LEAVE_TYPES[code]) { unknown.push({ ...at, code }); return; }
+      // Sick leave isn't granted on an AL day: the AL stays used.
+      if (code === "SL" && have.some(r => r.type === "AL")) { sickOnAl.push(at); return; }
+      if (have.length === 1 && have[0].type === code && isApproved(have[0])) return;
+      changes.push({ ...at, from: have, to: code, code });
+    });
+  });
+  return { changes, blanks, unknown, sickOnAl };
+}
+// The bookings after a plan, and what it takes to put them back.
+function applyRosterPlan(requests, changes) {
+  const drop = new Set(), put = [], before = [], added = [];
+  const at = new Date().toISOString();
+  changes.forEach(c => {
+    c.from.forEach(r => { drop.add(r.id); before.push(r); });
+    if (!c.to) return;
+    // Keep the original booking where there is one, so its reason stays.
+    const base = c.from.find(r => r.type === c.to) || c.from[0];
+    const row = base
+      ? { ...base, type: c.to, status: "approved", pendingReason: undefined, fromRoster: at }
+      : { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, memberId: c.memberId, date: c.date, type: c.to, reason: "", status: "approved", createdAt: at, fromRoster: at };
+    put.push(row); if (!base) added.push(row.id);
+  });
+  return { requests: [...requests.filter(r => !drop.has(r.id)), ...put], put, before, added };
+}
+function undoRosterRows(requests, { before, added }, members) {
+  const out = new Set([...added, ...before.map(r => r.id)]), ids = new Set(members.map(m => m.id));
+  return [...requests.filter(r => !out.has(r.id)), ...before.filter(r => ids.has(r.memberId))];
+}
+// Entitlement from the roster file replaces the app's total for that year.
+// A hand-kept "Actual" would hold the balance down, so it is cleared.
+function withAlEntitlement(m, year, days) {
+  const alActuals = { ...(m.alActuals || {}) }; delete alActuals[year];
+  return { ...m, alEntitlements: { ...(m.alEntitlements || {}), [year]: days }, alActuals };
+}
+// Balances that are below zero, in words.
+function overBalances(m, requests, labels, year) {
+  const out = [], al = alLeftOf(requests, m, year);
+  if (al < 0) out.push(`${-al} AL more than available`);
+  if (usesNewRules(year)) {
+    const short = ledger => ledger.reduce((n, x) => n + x.shortfall, 0);
+    const ph = short(memberPhLedger(requests, labels, m.id, year)), ccl = short(memberCclLedger(requests, m, year));
+    if (ph) out.push(`${ph} PH more than earned by then`);
+    if (ccl) out.push(`${ccl} CCL more than earned by then`);
+  }
+  PARENTAL_KEYS.forEach(t => { const n = parentalTaken(requests, m.id, t) - parentalTotal(m, t); if (n > 0) out.push(`${n} ${t} more than available`); });
+  return out;
+}
+
 // Status after an edit: staff switching a day to RO need the manager's OK;
 // switching a pending RO to another type drops that hold.
 function settleEdit(original, updated, managerAuthed) {
@@ -1377,7 +1476,7 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
                     <span className={`text-sm whitespace-nowrap flex items-center gap-1 ${current ? "font-semibold text-slate-900" : "text-slate-700"}`}>{label}{locked && <Lock size={12} className="text-slate-500" aria-label="Locked" />}</span>
                     <select aria-label={`Leave type for ${label}`} disabled={locked} value={typeOf(r)} onChange={e => { const v = e.target.value; setPicked(p => ({ ...p, [r.id]: v })); setProblems([]); setError(""); }}
                       className={`w-[170px] text-ellipsis border rounded-sm px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 disabled:opacity-60 ${typeOf(r) !== r.type ? "border-hunter-500 font-semibold" : "border-slate-200"}`}>
-                      {leaveKeysFor(member).filter(k => k === r.type || phDayTypeOk(labels, r.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
+                      {[...leaveKeysFor(member), ...(LEAVE_TYPES[r.type]?.rosterOnly ? [r.type] : [])].filter(k => k === r.type || phDayTypeOk(labels, r.date, k)).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}
                     </select>
                   </li>
                 );
@@ -1928,7 +2027,7 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       )}
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-3 sm:p-5 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
-          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} />}
+          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} updateMembers={updateMembers} updateSettings={updateSettings} refresh={refresh} />}
           {tab === "team" && <TeamPanel allMembers={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={planYear} labels={labels} showToast={showToast} />}
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
@@ -1979,7 +2078,7 @@ function AttentionPanel({ members, requests, updateRequests, labels, settings, o
   );
 }
 
-function ReportsPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast }) {
+function ReportsPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast, updateMembers, updateSettings, refresh }) {
   const today = new Date();
   const opts = [-3, -2, -1, 0, 1, 2, 3].map(offset => { const d = new Date(today.getFullYear(), today.getMonth() + offset, 1); return { year: d.getFullYear(), month: d.getMonth(), label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}` }; });
   const NEXT = 4; // next month, the one the report deadline is about
@@ -2114,7 +2213,198 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
           )}
         </div>
       </div>
+      <RosterPanel members={members} requests={requests} labels={labels} settings={settings} updateRequests={updateRequests} updateMembers={updateMembers} updateSettings={updateSettings} refresh={refresh} showToast={showToast} />
     </div>
+  );
+}
+
+// ---------- Final roster upload ----------
+const ymLabel = ym => `${MONTH_NAMES[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`;
+const MIN_FILLED = 0.8; // below this the month is still being planned
+const plural = (n, word) => `${n} ${word}${n !== 1 ? "s" : ""}`;
+function RosterPanel({ members, requests, labels, settings, updateRequests, updateMembers, updateSettings, refresh, showToast }) {
+  const [book, setBook] = useState(null); // { file, months, al }
+  const [ym, setYm] = useState("");
+  const [picked, setPicked] = useState({}); // roster name -> member id, or "skip"
+  const [keepAl, setKeepAl] = useState(new Set()); // members whose AL total stays as it is
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+  const rosters = settings.rosters || {};
+
+  function clear() { setBook(null); setYm(""); setPicked({}); setKeepAl(new Set()); setError(""); }
+  async function open(file) {
+    if (!file) return;
+    clear(); setBusy(true);
+    try {
+      const { readRoster } = await import("./roster"); // only loaded when needed
+      const found = await readRoster(file);
+      const ready = found.months.filter(m => m.filled >= MIN_FILLED);
+      if (!found.months.length) setError("No roster found in this file. It needs a row of dates for the month, with the names and codes beneath it.");
+      else { setBook({ ...found, file: file.name }); setYm((ready.find(m => !rosters[m.ym]) || ready[ready.length - 1] || found.months[0]).ym); }
+    } catch (e) { console.error(e); setError("Couldn't read this file. Please save the roster as an Excel workbook (.xlsx) without a password and try again."); }
+    setBusy(false);
+  }
+
+  const month = book?.months.find(m => m.ym === ym);
+  function work(data) {
+    const people = data.members.filter(m => isActive(m, `${ym}-01`));
+    const auto = matchRosterNames(month.people.map(p => p.name), people);
+    const names = month.people.map(p => ({ name: p.name, id: picked[p.name] ?? auto.get(p.name)?.id ?? "", sure: !picked[p.name] && !!auto.get(p.name)?.sure }));
+    const links = new Map(names.filter(n => n.id && n.id !== "skip").map(n => [n.name, n.id]));
+    const ids = [...links.values()];
+    const year = Number(ym.slice(0, 4));
+    const plan = rosterPlan(data.requests, month, links);
+    const result = applyRosterPlan(data.requests, plan.changes);
+    const totals = new Map(book.al?.year === year && usesNewRules(year) ? book.al.list.map(x => [nameKey(x.name), x.days]) : []);
+    const al = names.filter(n => links.has(n.name) && totals.has(nameKey(n.name))).map(n => {
+      const m = people.find(p => p.id === n.id);
+      return { m, now: alEntitlementOf(m, year), actual: alActualOf(m, year), days: totals.get(nameKey(n.name)) };
+    }).filter(x => x.now !== x.days || x.actual !== x.days);
+    const alNew = new Map(al.filter(x => !keepAl.has(x.m.id)).map(x => [x.m.id, x.days]));
+    const nameFor = new Map([...links].map(([n, id]) => [id, n]));
+    const updateMember = m => {
+      if (!nameFor.has(m.id)) return m;
+      const named = nameKey(m.name) === nameKey(nameFor.get(m.id)) || m.rosterName === nameFor.get(m.id) ? m : { ...m, rosterName: nameFor.get(m.id) };
+      return alNew.has(m.id) ? withAlEntitlement(named, year, alNew.get(m.id)) : named;
+    };
+    const after = people.filter(m => nameFor.has(m.id)).map(old => {
+      const m = updateMember(old);
+      const taken = {};
+      result.requests.forEach(r => { if (r.memberId === m.id && r.date.startsWith(ym) && r.status !== "rejected" && r.type !== "OFF" && !SHIFT_CODES.includes(r.type)) taken[r.type] = (taken[r.type] || 0) + 1; });
+      return { m, taken, al: alLeftOf(result.requests, m, year), ph: usesNewRules(year) ? memberPhLedger(result.requests, data.labels, m.id, year)[Number(ym.slice(5)) - 1].left : null, over: overBalances(m, result.requests, data.labels, year) };
+    });
+    return {
+      people, names, plan, result, al, updateMember, after,
+      unplaced: names.filter(n => !n.id), twice: names.filter(n => links.has(n.name) && ids.filter(id => id === n.id).length > 1),
+      missing: people.filter(m => !nameFor.has(m.id)),
+      // What the manager saw, to notice a booking changing before they confirm.
+      seen: JSON.stringify([plan.changes.map(c => [c.memberId, c.date, c.from.map(r => [r.id, r.type, r.status]), c.to]), al.map(x => [x.m.id, x.now, x.actual])]),
+    };
+  }
+  const view = month ? work({ members, requests, labels }) : null;
+  const ready = month && month.filled >= MIN_FILLED;
+  const nameOf = id => members.find(m => m.id === id)?.name || "Unknown";
+
+  async function confirm() {
+    setBusy(true); setError("");
+    const fresh = await refresh();
+    if (!fresh) { setError("Couldn't check the latest bookings, so nothing was changed. Please check your connection and try again."); setBusy(false); return; }
+    const now = work(fresh);
+    if (now.seen !== view.seen) { setError("Some bookings changed while this was open. The list below is up to date now, so please check it again."); setBusy(false); return; }
+    const oldMembers = fresh.members.filter(m => now.updateMember(m) !== m).map(m => ({ id: m.id, rosterName: m.rosterName, alEntitlements: m.alEntitlements, alActuals: m.alActuals }));
+    const saved = [updateRequests(rs => { const gone = new Set(now.result.before.map(r => r.id)); return [...rs.filter(r => !gone.has(r.id)), ...now.result.put]; })];
+    if (oldMembers.length) saved.push(updateMembers(ms => ms.map(now.updateMember)));
+    const previous = fresh.settings.rosters?.[ym];
+    const entry = { file: book.file, at: new Date().toISOString(), changes: now.plan.changes.length, undo: { before: now.result.before, added: now.result.added, members: oldMembers, previous: previous ? { ...previous, undo: null } : null } };
+    updateSettings({ rosters: { ...(fresh.settings.rosters || {}), [ym]: entry } });
+    const ok = (await Promise.all(saved)).every(Boolean);
+    setBusy(false); clear();
+    if (ok) showToast(`${ymLabel(ym)} updated from the final roster`);
+  }
+  async function undo(key) {
+    setBusy(true);
+    const fresh = await refresh();
+    const entry = fresh?.settings.rosters?.[key];
+    if (!entry?.undo) { showToast(fresh ? "This upload can't be undone any more." : "Couldn't undo. Please check your connection and try again."); setBusy(false); return; }
+    const old = new Map(entry.undo.members.map(m => [m.id, m]));
+    updateRequests(rs => undoRosterRows(rs, entry.undo, fresh.members));
+    if (old.size) updateMembers(ms => ms.map(m => old.has(m.id) ? { ...m, rosterName: old.get(m.id).rosterName, alEntitlements: old.get(m.id).alEntitlements, alActuals: old.get(m.id).alActuals } : m));
+    const rest = { ...fresh.settings.rosters }; delete rest[key];
+    updateSettings({ rosters: entry.undo.previous ? { ...rest, [key]: entry.undo.previous } : rest });
+    setBusy(false); showToast(`${ymLabel(key)} is back to how it was`);
+  }
+
+  const h = "text-sm font-semibold text-slate-900 mb-1.5";
+  const list = "border-t border-slate-200 divide-y divide-slate-200 text-sm text-slate-800";
+  const dates = xs => { const by = new Map(); xs.forEach(x => by.set(x.memberId, [...(by.get(x.memberId) || []), x])); return [...by]; };
+  return (
+    <section aria-label="Final roster">
+      <h2 className="panel-title">Final roster</h2>
+      <p className="text-sm text-slate-600 mt-1 mb-3">Upload the finished roster to correct the leave taken that month and everyone's balance. OFF days and shifts aren't changed. You'll see every change first.</p>
+      <input ref={input} type="file" aria-label="Roster file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e => { open(e.target.files[0]); e.target.value = ""; }} />
+      {!book && <button onClick={() => input.current.click()} disabled={busy} className="btn btn-secondary">{busy ? "Working…" : "Choose roster file"}</button>}
+      {error && <div role="alert" className="mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-sm p-2.5">{error}</div>}
+      {!book && Object.keys(rosters).length > 0 && <ul className={`${list} mt-3`}>
+        {Object.entries(rosters).sort((a, b) => b[0].localeCompare(a[0])).map(([key, x]) => (
+          <li key={key} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="flex-1 min-w-[200px]"><span className="font-semibold">{ymLabel(key)}</span>: {plural(x.changes, "change")}, uploaded {fmtTs(x.at)}</span>
+            {x.undo && <ConfirmButton label="Undo" confirmLabel="Yes, undo this upload" className="btn btn-secondary btn-sm" disabled={busy} onConfirm={() => undo(key)} />}
+          </li>
+        ))}
+      </ul>}
+      {view && <div className="border border-slate-300 rounded-sm p-3 sm:p-4 space-y-5 mt-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs font-medium text-slate-700">Month
+            <select value={ym} onChange={e => { setYm(e.target.value); setError(""); }} className="block mt-1 border border-slate-300 rounded-sm px-3 py-2 text-sm bg-white">{book.months.map(m => <option key={m.ym} value={m.ym}>{ymLabel(m.ym)}{m.filled < MIN_FILLED ? " (not filled in)" : rosters[m.ym] ? " (uploaded before)" : ""}</option>)}</select></label>
+          <p className="text-sm text-slate-600 flex-1 min-w-[160px] break-words">{book.file}</p>
+        </div>
+        {!ready ? <p className="text-sm text-slate-800">Most of {ymLabel(ym)} is still blank in this file. Upload it again once the month is final.</p> : <>
+          {view.names.some(n => !n.sure) && <div>
+            <h3 className={h}>Check these names</h3>
+            <ul className={list}>{view.names.filter(n => !n.sure).map(n => (
+              <li key={n.name} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span className="flex-1 min-w-[130px]">{n.name}</span>
+                <select aria-label={`${n.name} in the app`} value={n.id} onChange={e => setPicked(p => ({ ...p, [n.name]: e.target.value }))} className={`border rounded-sm px-2 py-1.5 text-sm bg-white ${n.id ? "border-slate-300" : "border-red-400"}`}>
+                  <option value="" disabled>Choose a person</option>
+                  {view.people.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  <option value="skip">Leave out</option>
+                </select>
+              </li>))}</ul>
+            <p className="text-xs text-slate-600 mt-1">Saved when you confirm, so you only do this once.</p>
+          </div>}
+          <div>
+            <h3 className={h}>{view.plan.changes.length ? plural(view.plan.changes.length, "change") : "No changes: the app already matches this roster"}</h3>
+            {view.plan.changes.length > 0 && <ul className={`${list} max-h-[420px] overflow-y-auto custom-scrollbar`}>{dates(view.plan.changes).map(([id, xs]) => (
+              <li key={id} className="py-2 sm:flex sm:gap-3">
+                <span className="font-semibold sm:w-36 shrink-0 block">{nameOf(id)}</span>
+                <ul className="space-y-1 mt-1 sm:mt-0">{xs.map(c => (
+                  <li key={c.date} className="flex flex-wrap items-center gap-1.5">
+                    <span className="w-14 tabular-nums text-slate-600">{fmtDate(c.date)}</span>
+                    {c.from.length ? c.from.map(r => <TypeChip key={r.id} type={r.type}>{r.status === "pending" ? " waiting" : ""}</TypeChip>) : <span className="text-slate-600">Nothing booked</span>}
+                    <span aria-label="becomes">→</span>
+                    {c.to ? <TypeChip type={c.to} /> : <span>not taken, roster says {c.code}</span>}
+                  </li>))}</ul>
+              </li>))}</ul>}
+          </div>
+          {(view.plan.unknown.length > 0 || view.plan.blanks.length > 0 || view.plan.sickOnAl.length > 0 || view.missing.length > 0 || view.after.some(x => x.over.length > 0)) && <div>
+            <h3 className={h}>Please check</h3>
+            <ul className={list}>
+              {view.after.filter(x => x.over.length).map(x => <li key={`o${x.m.id}`} className="py-2"><span className="font-semibold">{x.m.name}</span> will have {x.over.join(", ")}. It will still be recorded.</li>)}
+              {dates(view.plan.unknown).map(([id, xs]) => <li key={`u${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: code not recognised, so left as it is: {xs.map(x => `${x.code} on ${fmtDate(x.date)}`).join(", ")}.</li>)}
+              {dates(view.plan.blanks).map(([id, xs]) => <li key={`b${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: blank on the roster, so left as it is: {listDates(xs.map(x => x.date))}.</li>)}
+              {dates(view.plan.sickOnAl).map(([id, xs]) => <li key={`s${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: SL on an AL day, so it stays AL: {listDates(xs.map(x => x.date))}.</li>)}
+              {view.missing.length > 0 && <li className="py-2">Not on this roster, so not changed: {view.missing.map(m => m.name).join(", ")}.</li>}
+            </ul>
+          </div>}
+          {view.al.length > 0 && <div>
+            <h3 className={h}>AL entitlement for {ym.slice(0, 4)} differs</h3>
+            <p className="text-xs text-slate-600 mb-1">From "{book.al.sheet}" in your file. Untick anyone who should stay as they are.</p>
+            <ul className={list}>{view.al.map(x => (
+              <li key={x.m.id}><label className="py-2 flex items-center gap-2.5 min-h-[44px]">
+                <input type="checkbox" checked={!keepAl.has(x.m.id)} onChange={() => setKeepAl(s => { const n = new Set(s); if (!n.delete(x.m.id)) n.add(x.m.id); return n; })} className="accent-hunter-700 w-4 h-4" />
+                <span className="flex-1">{x.m.name}</span>
+                <span className="tabular-nums">{x.now}{x.actual !== x.now ? ` (Actual ${x.actual})` : ""} → <span className="font-semibold">{x.days} days</span></span>
+              </label></li>))}</ul>
+          </div>}
+          <div>
+            <h3 className={h}>After the update</h3>
+            <table className="w-full text-sm text-slate-800">
+              <thead><tr className="text-left text-xs text-slate-600 border-b border-slate-300"><th className="py-1.5 pr-2 font-medium">Name</th><th className="py-1.5 pr-2 font-medium">Taken in {MONTH_NAMES[Number(ym.slice(5)) - 1].slice(0, 3)}</th><th className="py-1.5 pr-2 font-medium text-right">AL left</th><th className="py-1.5 font-medium text-right">PH left</th></tr></thead>
+              <tbody className="divide-y divide-slate-200">{view.after.map(x => (
+                <tr key={x.m.id}><td className="py-1.5 pr-2 font-semibold">{x.m.name}</td><td className="py-1.5 pr-2">{Object.entries(x.taken).map(([t, n]) => `${n} ${t}`).join(", ") || "None"}</td><td className={`py-1.5 pr-2 text-right tabular-nums ${x.al < 0 ? "text-red-700 font-semibold" : ""}`}>{x.al}</td><td className="py-1.5 text-right tabular-nums">{x.ph ?? "-"}</td></tr>))}</tbody>
+            </table>
+            <p className="text-xs text-slate-600 mt-1">AL left also takes off AL already booked for later in the year.</p>
+          </div>
+          {view.unplaced.length > 0 && <p className="text-sm text-red-700">Choose who {view.unplaced.map(n => n.name).join(", ")} {view.unplaced.length > 1 ? "are" : "is"} before you confirm.</p>}
+          {view.twice.length > 0 && <p className="text-sm text-red-700">{view.twice.map(n => n.name).join(" and ")} are matched to the same person.</p>}
+        </>}
+        <div className="flex flex-wrap gap-2">
+          {ready && <button onClick={confirm} disabled={busy || view.unplaced.length > 0 || view.twice.length > 0} className="btn btn-primary disabled:opacity-40 disabled:cursor-not-allowed">{busy ? "Working…" : `Update ${ymLabel(ym)}`}</button>}
+          <button onClick={clear} disabled={busy} className="btn btn-secondary">Cancel</button>
+        </div>
+      </div>}
+    </section>
   );
 }
 
@@ -2511,7 +2801,7 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
         <select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))} className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] bg-white focus:outline-none focus:ring-2 focus:ring-hunter-200">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
         <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
         <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
-        {LEAVE_KEYS.filter(k => typeCounts[k]).map(k => (
+        {Object.keys(LEAVE_TYPES).filter(k => typeCounts[k]).map(k => (
           <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={typeStyle(k)}>{k} ({typeCounts[k]})</button>
         ))}
       </div>

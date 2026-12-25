@@ -29,6 +29,8 @@ function sections(settings, r) {
       ["PL · Paternity Leave", "Only for staff the manager has set up, within their own dates and number of days. The OFF-day rules don't apply, but still mark your days off as OFF."],
       ["SPL · Shared Parental Leave", "Same as PL. Use up your PL first, then SPL."],
       ["BL · Birthday Leave", "Follows the same daily limit and OFF-day rules as other leave."],
+      ["The final roster decides", "Once the final roster is out, your leave and balance are updated to match it. Leave you booked but didn't take comes back to you."],
+      ["Sick on an AL day", "Sick leave isn't granted on a day booked as AL. The AL stays used."],
     ] },
   ];
 }

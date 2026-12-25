@@ -4,7 +4,8 @@ const HEAD = "#12301C", LIGHT = "#E8EDEA", LINE = "#C9D3CC", GOLD = "#F6DFAE", W
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LEAVE_COLS = ["OFF", "AL", "PH", "CCL", "PL", "SPL", "BL", "RO"];
 const SHIFTS = ["A", "C"];
-const NO_PLACE = [...SHIFTS, "PL", "SPL"]; // don't count towards the daily limit
+const ROSTER_ONLY = ["SL", "HL", "ML", "MRL", "CPL", "NPL", "BT", "TR"]; // recorded from the final roster
+const NO_PLACE = [...SHIFTS, "PL", "SPL", ...ROSTER_ONLY]; // don't count towards the daily limit
 const box = { borderStyle: "thin", borderColor: LINE };
 const head = (value, extra) => ({ value, fontWeight: "bold", color: "#FFFFFF", backgroundColor: HEAD, align: "center", ...box, ...extra });
 
@@ -60,7 +61,7 @@ function rosterSheet({ monthName, year, month, people, requests, labels, limit, 
     }),
     ...[...LEAVE_COLS, "Total"].map((t, k) => {
       const c = col(days + 2 + k);
-      const sum = people.reduce((s, m) => s + list.filter(d => { const r = cell.get(`${m.id}|${key(d)}`); return r && r.status !== "pending" && (t === "Total" ? !SHIFTS.includes(r.type) : r.type === t); }).length, 0);
+      const sum = people.reduce((s, m) => s + list.filter(d => { const r = cell.get(`${m.id}|${key(d)}`); return r && r.status !== "pending" && (t === "Total" ? LEAVE_COLS.includes(r.type) : r.type === t); }).length, 0);
       return { ...total, value: sum, type: Number, formula: `SUM(${c}${FIRST}:${c}${last})` };
     }),
   ]);
