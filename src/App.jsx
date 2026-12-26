@@ -270,6 +270,8 @@ function parentalRestDays(requests) {
 // them, don't: they run for weeks and are a legal entitlement, so they
 // shouldn't use up the team's places. (They still count as being away for the
 // keyholder rule.) `all` is every booking, needed to see what an OFF belongs to.
+// Approved PL or SPL, or a rest day within it.
+function onParental(r, all) { return isApproved(r) && (!!PARENTAL_FIELDS[r.type] || parentalRestDays(all).has(`${r.memberId}|${r.date}`)); }
 function takesPlace(r, all) { return countsAsLeave(r) && !LEAVE_TYPES[r.type]?.rosterOnly && !PARENTAL_FIELDS[r.type] && !parentalRestDays(all).has(`${r.memberId}|${r.date}`); }
 
 // ===================== Leave rules from 2027 =====================
@@ -546,7 +548,7 @@ function rosterIssues({ requests, members, labels, settings }, from) {
     if (placed.length > settings.maxSlotsPerDay) add("full", date, `${placed.length} people off, limit ${settings.maxSlotsPerDay}: ${placed.map(r => nameOf(r.memberId)).join(", ")}`, placed);
     const keys = closed ? [] : away.filter(r => members.find(m => m.id === r.memberId)?.isKeyholder);
     if (new Set(keys.map(r => r.memberId)).size > 1) add("keyholder", date, `Keyholders off together: ${keys.map(r => nameOf(r.memberId)).join(", ")}`, keys);
-    rs.filter(r => !phDayTypeOk(labels, date, r.type)).forEach(r => add("ph", date, `${nameOf(r.memberId)} has ${r.type} on a public holiday, should be PH`, [r]));
+    rs.filter(r => !closed && !phDayTypeOk(labels, date, r.type)).forEach(r => add("ph", date, `${nameOf(r.memberId)} has ${r.type} on a public holiday, should be PH`, [r]));
     new Set(rs.map(r => r.memberId)).forEach(id => { const mine = rs.filter(r => r.memberId === id); if (mine.length > 1) add("double", date, `${nameOf(id)} is booked twice: ${mine.map(r => r.type).join(" and ")}`, mine); });
   });
   members.forEach(m => {
@@ -570,7 +572,7 @@ function rosterIssues({ requests, members, labels, settings }, from) {
       .forEach(days => add("seven", days[0], `${m.name} has ${offIn(days).length} OFF in ${days.length} days (${span(days)}), needs at least ${minOffFor(days.length)}`, days.map(d => mine.get(d))));
     mine.forEach((r, d) => {
       const mid = addDaysStr(d, 1), next = mine.get(addDaysStr(d, 2));
-      if (mid >= from && isLeave(r) && isLeave(next) && !mine.has(mid) && !isClosedDay(labels, mid)) add("gap", mid, `${m.name} is off either side of ${fmtDate(mid)}, with nothing entered that day`, [r, next]);
+      if (mid >= from && isLeave(r) && isLeave(next) && !mine.has(mid) && !isClosedDay(labels, mid)) add("gap", mid, `${m.name} is off the day before and the day after, with nothing entered`, [r, next]);
     });
     new Set([...mine.keys()].filter(d => d >= from).map(d => Number(d.slice(0, 4)))).forEach(y => {
       const latest = t => [...mine.values()].filter(r => r.type === t && r.date >= from && r.date.startsWith(`${y}-`)).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -1238,6 +1240,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
         <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span>Public holiday</span>
         <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span>Event</span>
         <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-slate-200 border border-slate-300"></span>Full or locked</span>
+        <span className="flex items-center gap-1.5"><span className="w-6 h-1" style={{ backgroundColor: LEAVE_TYPES.PL.dot }}></span>On PL or SPL</span>
         <span>2/{settings.maxSlotsPerDay} means 2 of {settings.maxSlotsPerDay} places taken that day. PL, SPL and the OFF days within them don't take a place.</span>
       </div>
     </div>
@@ -1264,7 +1267,10 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
           // Who's away first, then people waiting for approval, then who's
           // working, so shifts never push someone's leave into "+2 more".
           const rank = r => (SHIFT_CODES.includes(r.type) ? 2 : r.status === "pending" ? 1 : 0);
-          const dayReqs = allDayReqs.filter(r => r.status !== "rejected").sort((a, b) => rank(a) - rank(b));
+          // PL and SPL run for weeks and take no place, so they (and the OFF and
+          // PH days within them) are a ribbon along the bottom, not a name.
+          const ribbon = allDayReqs.filter(r => onParental(r, requests));
+          const dayReqs = allDayReqs.filter(r => r.status !== "rejected" && !ribbon.includes(r)).sort((a, b) => rank(a) - rank(b));
           // Slots = pending + approved leave (working shifts A/C don't take one).
           const used = allDayReqs.filter(r => takesPlace(r, requests)).length;
           const max = settings.maxSlotsPerDay;
@@ -1294,7 +1300,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
 
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
-              aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${closed ? "store closed" : `${used} of ${max} slots used`}${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}`}
+              aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${closed ? "store closed" : `${used} of ${max} slots used`}${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}${ribbon.map(r => `, ${members.find(m => m.id === r.memberId)?.name || "someone"} on parental leave`).join("")}`}
               className={`text-left border-b border-r border-slate-100 p-0.5 sm:p-1.5 min-h-[104px] sm:min-h-[116px] min-w-0 flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
@@ -1327,6 +1333,18 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
                 })}
                 {dayReqs.length > 5 && <div className="text-[11px] text-slate-600 px-0.5">+{dayReqs.length - 5} more</div>}
               </div>
+              {ribbon.map(r => {
+                const name = members.find(m => m.id === r.memberId)?.name || "?";
+                // Named where it starts, and again at the start of each week and month.
+                const before = (requestsByDate.get(addDaysStr(dateStr, -1)) || []).some(x => x.memberId === r.memberId && onParental(x, requests));
+                const type = PARENTAL_FIELDS[r.type] ? r.type : "PL";
+                return (
+                  <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}`} className="-mx-0.5 sm:-mx-1.5 last:-mb-0.5 sm:last:-mb-1.5">
+                    {(!before || idx % 7 === 0 || date.getDate() === 1) && <div className="text-[11px] leading-[14px] tracking-tight px-1 sm:px-1.5 text-slate-700 whitespace-nowrap overflow-hidden"><span className="font-bold">{r.type}</span> {name}</div>}
+                    <div className="h-1" style={{ backgroundColor: PARENTAL_FIELDS[r.type] ? LEAVE_TYPES[type].dot : LEAVE_TYPES[type].line }}></div>
+                  </div>
+                );
+              })}
             </button>
           );
         })}
@@ -1979,14 +1997,16 @@ const MANAGER_TABS = [
   { id: "reports", label: "Approvals", icon: CheckCircle2 },
   { id: "team", label: "Team", icon: Users },
   { id: "log", label: "Requests", icon: ClipboardList },
+  { id: "month", label: "Month end", icon: CalendarDays },
   { id: "labels", label: "Labels", icon: Tag },
-  { id: "locked", label: "Locked dates", icon: Lock },
+  { id: "locked", label: "Locked", icon: Lock },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
 function ManagerView({ members, updateMembers, requests, updateRequests, labels, updateLabels, lockedRanges, updateLockedRanges, settings, updateSettings, authed, setAuthed, pwInput, setPwInput, pwError, setPwError, cclUsed, planYear, pendingApprovals, refresh, onOpenDay, showToast }) {
   const [tab, setTab] = useState("reports");
-  const logOut = extra => <button onClick={() => { setAuthed(false); setPwInput(""); setPwError(""); }} className={`btn btn-secondary ${extra}`}><LogOut size={15} />Log out</button>;
+  function leave() { setAuthed(false); setPwInput(""); setPwError(""); }
+  const logOut = extra => <button onClick={leave} className={`btn btn-secondary ${extra}`}><LogOut size={15} />Log out</button>;
   function logIn() { if (pwInput === managerPasswordOf(settings)) { setAuthed(true); setPwInput(""); setPwError(""); } else setPwError("Incorrect password."); }
   const totalAlerts = pendingApprovals;
 
@@ -2013,17 +2033,19 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-3 sm:mb-4">
-        {/* All six are always in view: two rows of three on a phone */}
-        <div role="tablist" aria-label="Manager" className="grid grid-cols-3 w-full lg:w-auto lg:flex gap-1.5">
+        {/* All always in view: two rows of four on a phone, with Log out last */}
+        <div role="tablist" aria-label="Manager" className="grid grid-cols-4 w-full lg:w-auto lg:flex gap-1.5">
           {MANAGER_TABS.map(t => {
             const Icon = t.icon;
             return (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-1.5 px-2 lg:px-4 py-2 min-h-[44px] rounded-sm text-[13px] lg:text-sm font-semibold transition border ${tab === t.id ? "bg-hunter-700 text-white border-hunter-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-1.5 px-1 lg:px-4 py-2 min-h-[44px] rounded-sm text-[13px] lg:text-sm font-semibold transition border ${tab === t.id ? "bg-hunter-700 text-white border-hunter-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}>
                 <Icon size={16} />{t.label}
                 {t.id === "reports" && totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1 -right-1 bg-red-600 text-white text-[11px] font-semibold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
+                {t.id === "month" && reportOverdue(settings) && <span title="Report overdue" className="absolute -top-1 -right-1 bg-amber-500 text-slate-900 text-[11px] font-bold rounded-full w-[18px] h-[18px] flex items-center justify-center shadow"><span aria-hidden="true">!</span><span className="sr-only">, report overdue</span></span>}
               </button>
             );
           })}
+          <button onClick={leave} className="lg:hidden flex flex-col items-center justify-center gap-1 px-1 py-2 min-h-[44px] rounded-sm text-[13px] font-semibold text-slate-600 hover:bg-white"><LogOut size={16} />Log out</button>
         </div>
         {logOut("hidden lg:inline-flex")}
       </div>
@@ -2035,7 +2057,8 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
       )}
       <div className="bg-white rounded-sm border border-slate-200 shadow-sm p-3 sm:p-5 min-h-[300px]">
         <div key={tab} style={{ animation: "viewIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both" }}>
-          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} updateMembers={updateMembers} updateSettings={updateSettings} refresh={refresh} />}
+          {tab === "reports" && <ReportsPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} />}
+          {tab === "month" && <MonthEndPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} showToast={showToast} updateMembers={updateMembers} updateSettings={updateSettings} refresh={refresh} />}
           {tab === "team" && <TeamPanel allMembers={members} updateMembers={updateMembers} requests={requests} updateRequests={updateRequests} cclUsed={cclUsed} currentYear={planYear} labels={labels} showToast={showToast} />}
           {tab === "labels" && <LabelsPanel labels={labels} updateLabels={updateLabels} />}
           {tab === "locked" && <LockedDatesPanel lockedRanges={lockedRanges} updateLockedRanges={updateLockedRanges} />}
@@ -2043,17 +2066,18 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
           {tab === "log" && <LogPanel members={members} requests={requests} updateRequests={updateRequests} planYear={planYear} labels={labels} refresh={refresh} showToast={showToast} />}
         </div>
       </div>
-      <div className="lg:hidden flex justify-center mt-4">{logOut("")}</div>
     </div>
   );
 }
 
 // ---------- Reports & Alerts ----------
 // What breaks a rule from today on, with a way to open the day or accept it.
-const ISSUES_SHOWN = 6;
+const GROUPS_SHOWN = 6, LINES_SHOWN = 2;
+const canAllow = x => ["full", "keyholder", "gap", "offcap", "seven"].includes(x.rule);
 function AttentionPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast }) {
   const [showAll, setShowAll] = useState(false);
   const [showAllowed, setShowAllowed] = useState(false);
+  const [expanded, setExpanded] = useState(new Set());
   const issues = useMemo(() => rosterIssues({ requests, members, labels, settings }, todayStr()), [requests, members, labels, settings]);
   const open = issues.filter(x => !x.allowed), allowed = issues.filter(x => x.allowed);
   function allow(issue) {
@@ -2062,42 +2086,56 @@ function AttentionPanel({ members, requests, updateRequests, labels, settings, o
     updateRequests(rs => rs.map(r => r.id === newest.id ? { ...r, override } : r));
     showToast("Marked as OK", () => updateRequests(rs => rs.map(r => r.id === newest.id ? { ...r, override: newest.override } : r)));
   }
-  const row = (x, children) => (
-    <li key={x.key} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span className="text-sm font-semibold text-slate-900 w-16 shrink-0 tabular-nums">{fmtDate(x.date)}</span>
-      <span className="text-sm text-slate-800 flex-1 min-w-[200px]">{x.text}{x.allowed && <span className="block text-xs text-slate-600">Allowed: {x.allowed.reason}</span>}</span>
-      <span className="flex gap-1.5">{children}<button onClick={() => onOpenDay(x.date)} className="btn btn-secondary btn-sm">Open day</button></span>
+  // One entry per person. What concerns a whole day (too many off, keyholders)
+  // comes first, under "Team". The same problem on several days is one line.
+  const groupsOf = list => {
+    const by = new Map();
+    list.forEach(x => {
+      const ids = [...new Set(x.requests.map(r => r.memberId))];
+      const id = ids.length === 1 ? ids[0] : "team";
+      const name = members.find(m => m.id === id)?.name;
+      const text = name && x.text.startsWith(`${name} `) ? x.text.slice(name.length + 1) : x.text;
+      if (!by.has(id)) by.set(id, { id, name: name || "Team", lines: [] });
+      const same = by.get(id).lines.find(l => l.text === text && !canAllow(x));
+      if (same) same.dates.push(x.date); else by.get(id).lines.push({ issue: x, text, dates: [x.date] });
+    });
+    return [...by.values()].sort((a, b) => (b.id === "team") - (a.id === "team") || a.lines[0].dates[0].localeCompare(b.lines[0].dates[0]));
+  };
+  const groups = groupsOf(open);
+  const line = (l, allowed) => (
+    <li key={l.issue.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="text-sm text-slate-800 flex-1 min-w-[200px]"><span className="font-semibold tabular-nums">{listDates(l.dates)}</span>: {l.text}{allowed && <span className="block text-xs text-slate-600">Allowed: {l.issue.allowed.reason}</span>}</span>
+      <span className="flex gap-1.5">{!allowed && canAllow(l.issue) && <button onClick={() => allow(l.issue)} className="btn btn-secondary btn-sm">Mark as OK</button>}<button onClick={() => onOpenDay(l.dates[0])} className="btn btn-secondary btn-sm">Open day</button></span>
     </li>
   );
+  const group = (g, allowed) => {
+    const all = allowed || expanded.has(g.id), shown = all ? g.lines : g.lines.slice(0, LINES_SHOWN), more = g.lines.length - LINES_SHOWN;
+    return (
+      <li key={g.id} className="py-2.5 sm:flex sm:gap-4">
+        <span className="block sm:w-32 shrink-0 text-sm font-semibold text-slate-900 sm:pt-2 mb-1 sm:mb-0">{g.name}</span>
+        <div className="flex-1 min-w-0">
+          <ul className="space-y-2">{shown.map(l => line(l, allowed))}</ul>
+          {!allowed && more > 0 && <button aria-expanded={all} onClick={() => setExpanded(e => { const n = new Set(e); if (!n.delete(g.id)) n.add(g.id); return n; })} className="btn-link">{all ? "Show fewer" : `Show ${more} more for ${g.name}`}</button>}
+        </div>
+      </li>
+    );
+  };
   return (
     <section aria-label="Needs attention">
-      <h2 className="panel-title">Needs attention<span className="font-normal text-slate-600 text-sm ml-2">{open.length ? `${open.length} from today on` : ""}</span></h2>
+      <h2 className="panel-title">Needs attention<span className="font-normal text-slate-600 text-sm ml-2">{open.length ? `${groups.length} to look at` : ""}</span></h2>
       {open.length === 0 ? <p className="text-sm text-slate-600 mt-1 flex items-center gap-1.5"><CheckCircle2 size={16} className="text-hunter-500" />Every booking from today on follows the rules.</p> : <>
-        <ul className="mt-2 border-t border-slate-200 divide-y divide-slate-200">
-          {(showAll ? open : open.slice(0, ISSUES_SHOWN)).map(x => row(x, ["full", "keyholder", "gap", "offcap", "seven"].includes(x.rule) && <button onClick={() => allow(x)} className="btn btn-secondary btn-sm">Mark as OK</button>))}
-        </ul>
-        {open.length > ISSUES_SHOWN && <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className="btn-link">{showAll ? "Show fewer" : `Show all ${open.length}`}</button>}
+        <ul className="mt-2 border-t border-slate-200 divide-y divide-slate-200">{(showAll ? groups : groups.slice(0, GROUPS_SHOWN)).map(g => group(g))}</ul>
+        {groups.length > GROUPS_SHOWN && <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className="btn-link">{showAll ? "Show fewer" : `Show all ${groups.length}`}</button>}
       </>}
       {allowed.length > 0 && <div className="mt-1">
         <button onClick={() => setShowAllowed(v => !v)} aria-expanded={showAllowed} className="btn-link">{showAllowed ? "Hide" : "Show"} {allowed.length} you allowed</button>
-        {showAllowed && <ul className="border-t border-slate-200 divide-y divide-slate-200">{allowed.map(x => row(x))}</ul>}
+        {showAllowed && <ul className="border-t border-slate-200 divide-y divide-slate-200">{groupsOf(allowed).map(g => group(g, true))}</ul>}
       </div>}
     </section>
   );
 }
 
-function ReportsPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast, updateMembers, updateSettings, refresh }) {
-  const today = new Date();
-  const opts = [-3, -2, -1, 0, 1, 2, 3].map(offset => { const d = new Date(today.getFullYear(), today.getMonth() + offset, 1); return { year: d.getFullYear(), month: d.getMonth(), label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}` }; });
-  const NEXT = 4; // next month, the one the report deadline is about
-  const [ri, setRi] = useState(NEXT);
-  const [exporting, setExporting] = useState(false);
-  const rm = opts[ri];
-  const due = REPORT_DAY - today.getDate();
-  let ds, dc, db;
-  if (due > 0) { ds = `Due in ${due} day${due !== 1 ? "s" : ""} (by the ${REPORT_DAY}th)`; dc = "text-slate-600"; db = "bg-slate-50 border-slate-100"; }
-  else if (due === 0) { ds = `Due today (the ${REPORT_DAY}th)`; dc = "text-hunter-700"; db = "bg-hunter-50 border-hunter-100"; }
-  else { ds = `Overdue by ${-due} day${-due !== 1 ? "s" : ""}`; dc = "text-hunter-800"; db = "bg-hunter-50 border-hunter-200"; }
+function ReportsPanel({ members, requests, updateRequests, labels, settings, onOpenDay, showToast }) {
   const pappr = requests.filter(r => r.status === "pending").sort((a, b) => b.date.localeCompare(a.date));
   const [selAppr, setSelAppr] = useState(new Set());
   const [removingIds, setRemovingIds] = useState(new Set());
@@ -2125,29 +2163,6 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
   const countLabel = n => (n === 1 ? "Request" : `${n} requests`);
   function approve(ids) { decide(ids, { status: "approved", approvedAt: new Date().toISOString() }, `${countLabel(ids.length)} approved`); }
   function reject(ids, reason) { decide(ids, { status: "rejected", rejectedAt: new Date().toISOString(), rejectReason: reason || "" }, `${countLabel(ids.length)} rejected`); }
-  const ms = `${rm.year}-${pad(rm.month + 1)}`;
-  const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
-  async function exportXL() {
-    setExporting(true);
-    try {
-      const { downloadReport } = await import("./report"); // only loaded when needed
-      const { year, month } = rm;
-      const people = members.filter(m => isActive(m, `${ms}-01`) || mr.some(r => r.memberId === m.id));
-      const count = (m, t) => memberYearRequests(requests, m.id, t, year).length;
-      const balances = people.map(m => {
-        const al = alEntitlementOf(m, year);
-        const phLeft = usesNewRules(year) ? memberPhLedger(requests, labels, m.id, year)[month].left : (Number(m.phBalance) || 0) - count(m, "PH");
-        return [m.name, al, count(m, "AL"), usesNewRules(year) ? alLeftOf(requests, m, year) : al - count(m, "AL"), count(m, "PH"), phLeft, Number(m.cclBalance) || 0, count(m, "CCL"),
-          ...PARENTAL_KEYS.flatMap(t => { const total = parentalTotal(m, t), used = parentalTaken(requests, m.id, t); return total ? [total, used, total - used] : [null, null, null]; })];
-      });
-      // Excel stores dates without a time zone, so build them as UTC midnight.
-      const day = d => new Date(`${d.slice(0, 10)}T00:00:00Z`);
-      const requestRows = mr.map(r => [day(r.date), DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7], members.find(m => m.id === r.memberId)?.name || "Unknown", `${r.type} - ${LEAVE_TYPES[r.type]?.full || ""}`,
-        r.status === "pending" ? "Waiting for approval" : r.status === "rejected" ? "Rejected" : "Approved", r.reason || "", r.override ? `Allowed: ${r.override.reason}` : r.rejectReason || "", r.createdAt ? day(toDateStr(new Date(r.createdAt))) : ""]);
-      await downloadReport({ year, month, monthName: MONTH_NAMES[month], people, requests: mr.map(r => ({ ...r, noPlace: !takesPlace(r, requests) || isClosedDay(labels, r.date) })), labels: labels.map(l => ({ ...l, isPH: isPHLabel(l.text) })), limit: settings.maxSlotsPerDay, types: LEAVE_TYPES, balances, requestRows });
-    } catch (e) { console.error(e); showToast("Couldn't make the report. Please check your connection and try again."); }
-    setExporting(false);
-  }
   return (
     <div className="space-y-5">
       {pappr.length > 0 && (
@@ -2192,15 +2207,75 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
         </div>
       )}
       <AttentionPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} />
+    </div>
+  );
+}
+
+// ---------- Month end: the report and the final roster ----------
+// A month's report is dealt with once it's exported or marked as done here, or
+// its final roster is in.
+function reportDone(settings, ym) {
+  const roster = settings.rosters?.[ym];
+  return settings.reports?.[ym] || (roster && { at: roster.at, how: "roster" }) || null;
+}
+function reportOverdue(settings) {
+  const t = new Date(), next = new Date(t.getFullYear(), t.getMonth() + 1, 1);
+  return t.getDate() > REPORT_DAY && !reportDone(settings, `${next.getFullYear()}-${pad(next.getMonth() + 1)}`);
+}
+function MonthEndPanel({ members, requests, updateRequests, labels, settings, showToast, updateMembers, updateSettings, refresh }) {
+  const today = new Date();
+  const opts = [-3, -2, -1, 0, 1, 2, 3].map(offset => { const d = new Date(today.getFullYear(), today.getMonth() + offset, 1); return { year: d.getFullYear(), month: d.getMonth(), label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}` }; });
+  const NEXT = 4; // next month, the one the report deadline is about
+  const [ri, setRi] = useState(NEXT);
+  const [exporting, setExporting] = useState(false);
+  const rm = opts[ri];
+  const rosterKey = `${rm.year}-${pad(rm.month + 1)}`;
+  const sent = reportDone(settings, rosterKey);
+  const due = REPORT_DAY - today.getDate();
+  const late = due < 0;
+  const dueText = due > 0 ? `due in ${plural(due, "day")}, by the ${REPORT_DAY}th` : due === 0 ? `due today, the ${REPORT_DAY}th` : `overdue by ${plural(-due, "day")}`;
+  function markDone(how) { updateSettings({ reports: { ...(settings.reports || {}), [rosterKey]: { at: new Date().toISOString(), how } } }); }
+  function markNotDone() { const reports = { ...(settings.reports || {}) }; delete reports[rosterKey]; updateSettings({ reports }); }
+  const ms = `${rm.year}-${pad(rm.month + 1)}`;
+  const mr = requests.filter(r => r.date.startsWith(ms)).sort((a, b) => a.date.localeCompare(b.date));
+  async function exportXL() {
+    setExporting(true);
+    try {
+      const { downloadReport } = await import("./report"); // only loaded when needed
+      const { year, month } = rm;
+      const people = members.filter(m => isActive(m, `${ms}-01`) || mr.some(r => r.memberId === m.id));
+      const count = (m, t) => memberYearRequests(requests, m.id, t, year).length;
+      const balances = people.map(m => {
+        const al = alEntitlementOf(m, year);
+        const phLeft = usesNewRules(year) ? memberPhLedger(requests, labels, m.id, year)[month].left : (Number(m.phBalance) || 0) - count(m, "PH");
+        return [m.name, al, count(m, "AL"), usesNewRules(year) ? alLeftOf(requests, m, year) : al - count(m, "AL"), count(m, "PH"), phLeft, Number(m.cclBalance) || 0, count(m, "CCL"),
+          ...PARENTAL_KEYS.flatMap(t => { const total = parentalTotal(m, t), used = parentalTaken(requests, m.id, t); return total ? [total, used, total - used] : [null, null, null]; })];
+      });
+      // Excel stores dates without a time zone, so build them as UTC midnight.
+      const day = d => new Date(`${d.slice(0, 10)}T00:00:00Z`);
+      const requestRows = mr.map(r => [day(r.date), DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7], members.find(m => m.id === r.memberId)?.name || "Unknown", `${r.type} - ${LEAVE_TYPES[r.type]?.full || ""}`,
+        r.status === "pending" ? "Waiting for approval" : r.status === "rejected" ? "Rejected" : "Approved", r.reason || "", r.override ? `Allowed: ${r.override.reason}` : r.rejectReason || "", r.createdAt ? day(toDateStr(new Date(r.createdAt))) : ""]);
+      await downloadReport({ year, month, monthName: MONTH_NAMES[month], people, requests: mr.map(r => ({ ...r, noPlace: !takesPlace(r, requests) || isClosedDay(labels, r.date) })), labels: labels.map(l => ({ ...l, isPH: isPHLabel(l.text) })), limit: settings.maxSlotsPerDay, types: LEAVE_TYPES, balances, requestRows });
+      markDone("exported");
+    } catch (e) { console.error(e); showToast("Couldn't make the report. Please check your connection and try again."); }
+    setExporting(false);
+  }
+  return (
+    <div className="space-y-6">
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <div className="panel-title">Monthly Report</div>
+          <div className="panel-title">Monthly report</div>
           <div className="relative">
             <select value={ri} onChange={e => setRi(Number(e.target.value))} className="appearance-none border border-slate-200 rounded-sm px-3 py-1.5 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 bg-white text-slate-700">{opts.map((m, i) => <option key={i} value={i}>{m.label}</option>)}</select>
             
           </div>
         </div>
-        {ri === NEXT && <div className={`text-sm mb-3 rounded-sm border px-3 py-2 ${dc} ${db}`}>Report for {rm.label}: {ds}.</div>}
+        {(sent || ri === NEXT) && <div className={`text-sm mb-3 rounded-sm border px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 ${sent ? "text-hunter-800 bg-hunter-50 border-hunter-200" : late ? "text-amber-900 bg-amber-50 border-amber-300" : "text-slate-700 bg-slate-50 border-slate-200"}`}>
+          {sent ? <CheckCircle2 size={16} className="shrink-0" /> : late ? <AlertTriangle size={16} className="shrink-0" /> : <Clock size={16} className="shrink-0" />}
+          <span className="flex-1 min-w-[180px]">{sent ? `${rm.label} ${sent.how === "exported" ? "exported" : sent.how === "roster" ? "final roster uploaded" : "marked as done"} ${fmtTs(sent.at)}` : `${rm.label} report is ${dueText}`}</span>
+          {!sent && <button onClick={() => markDone("marked")} className="btn btn-secondary btn-sm">Mark as done</button>}
+          {sent && sent.how !== "roster" && <button onClick={markNotDone} className="btn btn-secondary btn-sm">Not done yet</button>}
+        </div>}
         <div className="flex justify-end mb-2"><button onClick={exportXL} disabled={exporting} className="btn btn-primary"><Download size={14} />{exporting ? "Preparing…" : `Export ${rm.label} to Excel`}</button></div>
         <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-sm">
           {mr.length === 0 ? <div className="text-sm text-slate-600 text-center py-3">No requests yet for {rm.label}.</div> : (
@@ -2258,7 +2333,7 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
   function work(data) {
     const people = data.members.filter(m => isActive(m, `${ym}-01`));
     const auto = matchRosterNames(month.people.map(p => p.name), people);
-    const names = month.people.map(p => ({ name: p.name, id: picked[p.name] ?? auto.get(p.name)?.id ?? "", sure: !picked[p.name] && !!auto.get(p.name)?.sure }));
+    const names = month.people.map(p => ({ name: p.name, id: picked[p.name] ?? auto.get(p.name)?.id ?? "", sure: !picked[p.name] && !!auto.get(p.name)?.sure, matched: auto.has(p.name) }));
     const links = new Map(names.filter(n => n.id && n.id !== "skip").map(n => [n.name, n.id]));
     const ids = [...links.values()];
     const year = Number(ym.slice(0, 4));
@@ -2293,6 +2368,22 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
   const view = month ? work({ members, requests, labels }) : null;
   const ready = month && month.filled >= MIN_FILLED;
   const nameOf = id => members.find(m => m.id === id)?.name || "Unknown";
+  const people = xs => new Set(xs.map(x => x.memberId)).size;
+  // Names it couldn't place stay open, also once chosen; safe matches are folded.
+  const unclear = view ? view.names.filter(n => !n.sure && !n.matched) : [], guessed = view ? view.names.filter(n => !n.sure && n.matched) : [];
+  const nameRows = names => <>
+    <ul className="border-t border-slate-200 divide-y divide-slate-200 text-sm text-slate-800">{names.map(n => (
+      <li key={n.name} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="flex-1 min-w-[130px]">{n.name}</span>
+        <select aria-label={`${n.name} in the app`} value={n.id} onChange={e => setPicked(p => ({ ...p, [n.name]: e.target.value }))} className={`border rounded-sm px-2 py-1.5 text-sm bg-white ${n.id ? "border-slate-300" : "border-red-400"}`}>
+          <option value="" disabled>Choose a person</option>
+          {view.people.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          <option value="skip">Leave out</option>
+        </select>
+      </li>))}</ul>
+    <p className="text-xs text-slate-600 mt-1">Saved when you confirm, so you only do this once.</p>
+  </>;
+  const checks = view ? view.after.filter(x => x.over.length).length + people(view.plan.unknown) + people(view.plan.blanks) + people(view.plan.ignored) + (view.missing.length ? 1 : 0) : 0;
 
   async function confirm() {
     setBusy(true); setError("");
@@ -2324,6 +2415,7 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
   }
 
   const h = "text-sm font-semibold text-slate-900 mb-1.5";
+  const fold = "text-sm font-semibold text-slate-900 py-2.5 border-t border-slate-200 cursor-pointer min-h-[44px]";
   const list = "border-t border-slate-200 divide-y divide-slate-200 text-sm text-slate-800";
   const dates = xs => { const by = new Map(); xs.forEach(x => by.set(x.memberId, [...(by.get(x.memberId) || []), x])); return [...by]; };
   return (
@@ -2347,19 +2439,25 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
             <select value={ym} onChange={e => { setYm(e.target.value); setError(""); }} className="block mt-1 border border-slate-300 rounded-sm px-3 py-2 text-sm bg-white">{book.months.map(m => <option key={m.ym} value={m.ym}>{ymLabel(m.ym)}{m.filled < MIN_FILLED ? " (not filled in)" : rosters[m.ym] ? " (uploaded before)" : ""}</option>)}</select></label>
           <p className="text-sm text-slate-600 flex-1 min-w-[160px] break-words">{book.file}</p>
         </div>
+        {ready && <p className="text-sm text-slate-900 bg-hunter-50 border border-hunter-200 rounded-sm px-3 py-2"><span className="font-semibold">{plural(view.plan.changes.length, "change")}</span>{view.al.length > 0 && <>, {plural(view.al.length - view.al.filter(x => keepAl.has(x.m.id)).length, "new AL total")}</>}{unclear.length > 0 && <>, {plural(unclear.length, "name")} to choose</>}{checks > 0 && <>, {plural(checks, "thing")} to look at</>}. Nothing is saved until you press Update.</p>}
         {!ready ? <p className="text-sm text-slate-800">Most of {ymLabel(ym)} is still blank in this file. Upload it again once the month is final.</p> : <>
-          {view.names.some(n => !n.sure) && <div>
-            <h3 className={h}>Check these names</h3>
-            <ul className={list}>{view.names.filter(n => !n.sure).map(n => (
-              <li key={n.name} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <span className="flex-1 min-w-[130px]">{n.name}</span>
-                <select aria-label={`${n.name} in the app`} value={n.id} onChange={e => setPicked(p => ({ ...p, [n.name]: e.target.value }))} className={`border rounded-sm px-2 py-1.5 text-sm bg-white ${n.id ? "border-slate-300" : "border-red-400"}`}>
-                  <option value="" disabled>Choose a person</option>
-                  {view.people.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  <option value="skip">Leave out</option>
-                </select>
-              </li>))}</ul>
-            <p className="text-xs text-slate-600 mt-1">Saved when you confirm, so you only do this once.</p>
+          {unclear.length > 0 && <div>
+            <h3 className={h}>Who are these?</h3>
+            {nameRows(unclear)}
+          </div>}
+          {guessed.length > 0 && <details>
+            <summary className={fold}>{plural(guessed.length, "name")} matched by part of the name</summary>
+            {nameRows(guessed)}
+          </details>}
+          {checks > 0 && <div>
+            <h3 className={h}>Please check</h3>
+            <ul className={list}>
+              {view.after.filter(x => x.over.length).map(x => <li key={`o${x.m.id}`} className="py-2"><span className="font-semibold">{x.m.name}</span> will have {x.over.join(", ")}. It will still be recorded.</li>)}
+              {dates(view.plan.unknown).map(([id, xs]) => <li key={`u${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: code not recognised, so left as it is: {xs.map(x => `${x.code} on ${fmtDate(x.date)}`).join(", ")}.</li>)}
+              {dates(view.plan.blanks).map(([id, xs]) => <li key={`b${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: blank on the roster, so left as it is: {listDates(xs.map(x => x.date))}.</li>)}
+              {dates(view.plan.ignored).map(([id, xs]) => <li key={`s${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: {xs.map(x => `${fmtDate(x.date)} is ${x.code} on the roster and stays ${x.type}`).join(", ")}.</li>)}
+              {view.missing.length > 0 && <li className="py-2">Not on this roster, so not changed: {view.missing.map(m => m.name).join(", ")}.</li>}
+            </ul>
           </div>}
           <div>
             <h3 className={h}>{view.plan.changes.length ? plural(view.plan.changes.length, "change") : "No changes: the app already matches this roster"}</h3>
@@ -2375,18 +2473,8 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
                   </li>))}</ul>
               </li>))}</ul>}
           </div>
-          {(view.plan.unknown.length > 0 || view.plan.blanks.length > 0 || view.plan.ignored.length > 0 || view.missing.length > 0 || view.after.some(x => x.over.length > 0)) && <div>
-            <h3 className={h}>Please check</h3>
-            <ul className={list}>
-              {view.after.filter(x => x.over.length).map(x => <li key={`o${x.m.id}`} className="py-2"><span className="font-semibold">{x.m.name}</span> will have {x.over.join(", ")}. It will still be recorded.</li>)}
-              {dates(view.plan.unknown).map(([id, xs]) => <li key={`u${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: code not recognised, so left as it is: {xs.map(x => `${x.code} on ${fmtDate(x.date)}`).join(", ")}.</li>)}
-              {dates(view.plan.blanks).map(([id, xs]) => <li key={`b${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: blank on the roster, so left as it is: {listDates(xs.map(x => x.date))}.</li>)}
-              {dates(view.plan.ignored).map(([id, xs]) => <li key={`s${id}`} className="py-2"><span className="font-semibold">{nameOf(id)}</span>: {xs.map(x => `${fmtDate(x.date)} is ${x.code} on the roster and stays ${x.type}`).join(", ")}.</li>)}
-              {view.missing.length > 0 && <li className="py-2">Not on this roster, so not changed: {view.missing.map(m => m.name).join(", ")}.</li>}
-            </ul>
-          </div>}
-          {view.al.length > 0 && <div>
-            <h3 className={h}>AL entitlement for {ym.slice(0, 4)} differs</h3>
+          {view.al.length > 0 && <details>
+            <summary className={fold}>AL entitlement: {view.al.length === 1 ? "1 person is" : `${view.al.length} people are`} different from your file</summary>
             <p className="text-xs text-slate-600 mb-1">From "{book.al.sheet}" in your file. Untick anyone who should stay as they are.</p>
             <ul className={list}>{view.al.map(x => (
               <li key={x.m.id}><label className="py-2 flex items-center gap-2.5 min-h-[44px]">
@@ -2394,20 +2482,20 @@ function RosterPanel({ members, requests, labels, settings, updateRequests, upda
                 <span className="flex-1">{x.m.name}</span>
                 <span className="tabular-nums">{x.now}{x.actual !== x.now ? ` (Actual ${x.actual})` : ""} → <span className="font-semibold">{x.days} days</span></span>
               </label></li>))}</ul>
-          </div>}
-          <div>
-            <h3 className={h}>After the update</h3>
+          </details>}
+          <details>
+            <summary className={fold}>Leave taken and balances after the update</summary>
             <table className="w-full text-sm text-slate-800">
               <thead><tr className="text-left text-xs text-slate-600 border-b border-slate-300"><th className="py-1.5 pr-2 font-medium">Name</th><th className="py-1.5 pr-2 font-medium">Taken in {MONTH_NAMES[Number(ym.slice(5)) - 1].slice(0, 3)}</th><th className="py-1.5 pr-2 font-medium text-right">AL left</th><th className="py-1.5 font-medium text-right">PH left</th></tr></thead>
               <tbody className="divide-y divide-slate-200">{view.after.map(x => (
                 <tr key={x.m.id}><td className="py-1.5 pr-2 font-semibold">{x.m.name}</td><td className="py-1.5 pr-2">{Object.entries(x.taken).map(([t, n]) => `${n} ${t}`).join(", ") || "None"}</td><td className={`py-1.5 pr-2 text-right tabular-nums ${x.al < 0 ? "text-red-700 font-semibold" : ""}`}>{x.al}</td><td className="py-1.5 text-right tabular-nums">{x.ph ?? "-"}</td></tr>))}</tbody>
             </table>
             <p className="text-xs text-slate-600 mt-1">AL left also takes off AL already booked for later in the year.</p>
-          </div>
+          </details>
           {view.unplaced.length > 0 && <p className="text-sm text-red-700">Choose who {view.unplaced.map(n => n.name).join(", ")} {view.unplaced.length > 1 ? "are" : "is"} before you confirm.</p>}
           {view.twice.length > 0 && <p className="text-sm text-red-700">{view.twice.map(n => n.name).join(" and ")} are matched to the same person.</p>}
         </>}
-        <div className="flex flex-wrap gap-2">
+        <div className="sticky bottom-0 -mx-3 sm:-mx-4 -mb-3 sm:-mb-4 px-3 sm:px-4 py-3 bg-white border-t border-slate-300 flex flex-wrap gap-2">
           {ready && <button onClick={confirm} disabled={busy || view.unplaced.length > 0 || view.twice.length > 0} className="btn btn-primary disabled:opacity-40 disabled:cursor-not-allowed">{busy ? "Working…" : `Update ${ymLabel(ym)}`}</button>}
           <button onClick={clear} disabled={busy} className="btn btn-secondary">Cancel</button>
         </div>
