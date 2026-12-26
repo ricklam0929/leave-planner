@@ -2,9 +2,9 @@ import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import {
   Calendar as CalendarDays, CaretLeft as ChevronLeft, CaretRight as ChevronRight, CaretDown as ChevronDown,
   Plus, X, Users, Tag, Lock, Gear as SettingsIcon, ClipboardText as ClipboardList,
-  PencilSimple as Pencil, Trash as Trash2, Key, DownloadSimple as Download, Warning as AlertTriangle,
+  PencilSimple as Pencil, Key, DownloadSimple as Download, Warning as AlertTriangle,
   ShieldWarning as ShieldAlert, LockOpen as Unlock, Clock, CheckCircle as CheckCircle2, SignOut as LogOut,
-  ArrowCounterClockwise, UserSwitch, SignIn, MagnifyingGlass, CaretUp as ChevronUp, BookOpen,
+  ArrowCounterClockwise, UserSwitch, MagnifyingGlass, CaretUp as ChevronUp, BookOpen,
 } from "@phosphor-icons/react";
 import { loadTable, saveChanges, discardChanges, loadSettings, saveSettings } from "./supabaseClient";
 import RuleBook from "./RuleBook";
@@ -1435,7 +1435,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
   function handleVerify() { if (current === member.passcode) { setError(""); if (member.mustChangeCode) setMode("setup"); else onVerified(); } else setError("Incorrect passcode."); }
   function handleSetup() { if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("Passcodes do not match."); return; } if (pass1 === member.passcode) { setError("Please choose a different code from the starter code."); return; } save(pass1); onVerified(); }
   function handleChange() { if (current !== member.passcode) { setError("Current passcode incorrect."); return; } if (!valid(pass1)) { setError("4–8 digits required."); return; } if (pass1 !== pass2) { setError("New passcode and confirmation don't match."); return; } save(pass1); onVerified(); }
-  const inp = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const inp = "field mt-1";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
@@ -1449,7 +1449,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
             <button onClick={onClose} className="btn btn-secondary w-full">OK</button>
           </>}
           {mode === "verify" && <>
-            <label className="text-xs font-medium text-slate-600">{member.mustChangeCode ? "Enter the starter code from your manager" : "Enter your passcode"}</label>
+            <label className="text-[13px] font-medium text-slate-700">{member.mustChangeCode ? "Enter the starter code from your manager" : "Enter your passcode"}</label>
             <input type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
             <button onClick={handleVerify} className="btn btn-primary w-full">Unlock</button>
@@ -1458,19 +1458,19 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
           </>}
           {mode === "setup" && <>
             <p className="text-xs text-slate-600">Now choose your own 4–8 digit passcode, {member.name}. You'll need it to request or change your leave.</p>
-            <label className="text-xs font-medium text-slate-600">New passcode</label>
+            <label className="text-[13px] font-medium text-slate-700">New passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass1} onChange={e => setPass1(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
-            <label className="text-xs font-medium text-slate-600">Confirm</label>
+            <label className="text-[13px] font-medium text-slate-700">Confirm</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass2} onChange={e => setPass2(e.target.value.replace(/\D/g, ""))} className={inp} placeholder="4-8 digits" />
             {error && <div className="text-sm text-red-600">{error}</div>}
             <button onClick={handleSetup} className="btn btn-primary w-full">Set & continue</button>
           </>}
           {mode === "change" && <>
-            <label className="text-xs font-medium text-slate-600">Current passcode</label>
+            <label className="text-[13px] font-medium text-slate-700">Current passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ""))} className={inp} />
-            <label className="text-xs font-medium text-slate-600">New passcode</label>
+            <label className="text-[13px] font-medium text-slate-700">New passcode</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass1} onChange={e => setPass1(e.target.value.replace(/\D/g, ""))} className={inp} />
-            <label className="text-xs font-medium text-slate-600">Confirm new</label>
+            <label className="text-[13px] font-medium text-slate-700">Confirm new</label>
             <input type="password" inputMode="numeric" maxLength={8} value={pass2} onChange={e => setPass2(e.target.value.replace(/\D/g, ""))} className={inp} />
             {error && <div className="text-sm text-red-600">{error}</div>}
             <button onClick={handleChange} className="btn btn-primary w-full">Save & continue</button>
@@ -1543,8 +1543,8 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
             {rows.length > 2 && !parental && <p className={`text-xs mt-1.5 ${off < min || off > max ? "text-amber-800 font-medium" : "text-slate-600"}`}>{off} OFF in {rows.length} days. {offRangeText(rows.length)}</p>}
             {parental && <p className="text-xs mt-1.5 text-slate-600">{PARENTAL_NOTE}</p>}
           </div>
-          <label className="block text-xs font-medium text-slate-600">Reason for {fmtDate(request.date)} (optional)
-            <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm font-normal text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-hunter-200" /></label>
+          <label className="block text-[13px] font-medium text-slate-700">Reason for {fmtDate(request.date)} (optional)
+            <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="field mt-1" /></label>
           {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2">{error}</div>}
           {problems.length > 0 ? <OverrideBox problems={problems} busy={busy} onAllow={save} /> : <button onClick={() => save()} disabled={busy} className="btn btn-primary w-full">{busy ? "Checking…" : "Save changes"}</button>}
         </div>
@@ -1607,42 +1607,40 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
               {full && managerAuthed ? <><Plus size={16} /> Day full, book anyway</> : full ? <>Day full ({slotsUsed}/{settings.maxSlotsPerDay})</> : <><Plus size={16} /> Request leave for this day</>}
             </button>
             {dayRequests.length === 0 ? <div className="text-sm text-slate-500 text-center py-8"><CalendarDays size={20} className="mx-auto mb-2 text-slate-300" />No leave planned for this day.</div> : (
-              <div className="space-y-2">
+              <div className="border-t border-slate-200 divide-y divide-slate-200">
                 {dayRequests.map(r => {
                   const member = members.find(m => m.id === r.memberId);
                   const pending = r.status === "pending";
                   const rejected = r.status === "rejected";
                   return (
-                    <div key={r.id} className={`flex flex-col p-2.5 rounded-sm border transition ${pending ? "border-hunter-200 border-dashed bg-hunter-50/50" : rejected ? "border-slate-100 bg-slate-50 opacity-70" : "border-slate-100 hover:border-slate-200"}`}>
-                      {/* Clickable row with chevron hint */}
-                      <button onClick={() => onSelectMember(r.memberId)} className="flex items-center justify-between text-left w-full group">
-                        <span className="font-medium text-slate-700 flex items-center gap-1">{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={12} className="text-amber-500" />}</span>
-                        <div className="flex items-center gap-1.5">
-                          <TypeChip type={r.type} />
-                          <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition" />
-                        </div>
+                    <div key={r.id} className="py-2.5 grid grid-cols-[1fr_auto] gap-x-3 items-center">
+                      <div className="min-w-0">
+                      <button onClick={() => onSelectMember(r.memberId)} title="See all their leave" className="flex items-center gap-2 text-left min-h-[32px] group">
+                        <span className={`font-semibold flex items-center gap-1 group-hover:underline underline-offset-4 decoration-slate-300 ${rejected ? "text-slate-500 line-through" : "text-slate-900"}`}>{member ? member.name : "Unknown"}{member?.isKeyholder && <Key size={13} className="text-amber-500" />}</span>
+                        <TypeChip type={r.type} />
                       </button>
-                      {pending && <div className="text-xs text-hunter-600 mt-1 flex items-center gap-1"><Clock size={12} />Pending manager approval</div>}
-                      {rejected && <div className="text-xs text-red-500 mt-1 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason && canSeeReason(r) ? ` — "${r.rejectReason}"` : ""}</div>}
+                      {pending && <div className="text-xs text-hunter-600 mt-0.5 flex items-center gap-1"><Clock size={13} />Waiting for approval</div>}
+                      {rejected && <div className="text-xs text-red-700 mt-0.5 flex items-center gap-1"><X size={12} />Rejected by manager{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}{r.rejectReason && canSeeReason(r) ? ` — "${r.rejectReason}"` : ""}</div>}
                       {managerAuthed && r.override && <div className="text-xs text-amber-800 mt-1 flex items-center gap-1"><ShieldAlert size={12} className="shrink-0" />Allowed by manager: {r.override.reason}</div>}
-                      {r.reason && canSeeReason(r) && <div className="text-xs text-slate-500 mt-1">"{r.reason}"</div>}
-                      <div className="text-[11px] text-slate-600 mt-0.5">{r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}{r.updatedAt ? ` · Edited ${fmtTs(r.updatedAt)}` : ""}</div>
-                      {(managerAuthed || isMine(r)) && <div className="flex items-center gap-2 mt-2 flex-wrap">
+                      {r.reason && canSeeReason(r) && <div className="text-sm text-slate-700">{r.reason}</div>}
+                      <div className="text-xs text-slate-600">{r.updatedAt ? `Edited ${fmtTs(r.updatedAt)}` : r.createdAt ? `Added ${fmtTs(r.createdAt)}` : ""}</div>
+                      </div>
+                      {(managerAuthed || isMine(r)) && <div className="flex items-center justify-end flex-wrap max-w-[180px]">
                         {locked && !managerAuthed
                           ? <span className="text-xs text-slate-500 flex items-center gap-1"><Lock size={12} />Locked — contact manager</span>
                           : managerAuthed
                             ? (
                               // Manager: direct edit + delete, no passcode, bypasses lock
                               <>
-                                {!rejected && <button onClick={() => setEditingRequest(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
+                                {!rejected && <button onClick={() => setEditingRequest(r)} className="btn btn-quiet btn-sm">Edit</button>}
                                 <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="btn btn-danger btn-sm" onConfirm={() => removeRequest(r)} />
                               </>
                             )
                             : (
                               // Staff: passcode-gated edit + delete
                               <>
-                                {!rejected && <button onClick={() => setPasscodeFor(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
-                                <button onClick={() => setPasscodeForDelete(r)} className="btn btn-danger btn-sm"><Trash2 size={12} />Delete</button>
+                                {!rejected && <button onClick={() => setPasscodeFor(r)} className="btn btn-quiet btn-sm">Edit</button>}
+                                <button onClick={() => setPasscodeForDelete(r)} className="btn btn-danger btn-sm">Delete</button>
                               </>
                             )
                         }
@@ -1877,7 +1875,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     );
   }
 
-  const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-400 bg-white appearance-none";
+  const cls = "field mt-1";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-full sm:max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
@@ -1894,7 +1892,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
             </div>
           ) : (
             <div>
-              <label className="text-xs font-medium text-slate-600">Team member</label>
+              <label className="text-[13px] font-medium text-slate-700">Team member</label>
               <select value={memberId} onChange={e => { setMemberId(e.target.value); setPasscodeVerified(false); }} className={cls}>
                 <option value="">Select team member</option>
                 {members.map(m => <option key={m.id} value={m.id}>{m.name}{m.isKeyholder ? " (Keyholder)" : ""}</option>)}
@@ -1971,14 +1969,14 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div><label className="text-xs font-medium text-slate-600">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} min={minDate} className={cls} /></div>
-            <div><label className="text-xs font-medium text-slate-600">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={minDate && minDate > start ? minDate : start} className={cls} /></div>
+            <div><label className="text-[13px] font-medium text-slate-700">Start date</label><input type="date" value={start} onChange={e => { const v = e.target.value; setStart(v); setEnd(v); }} min={minDate} className={cls} /></div>
+            <div><label className="text-[13px] font-medium text-slate-700">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} min={minDate && minDate > start ? minDate : start} className={cls} /></div>
           </div>
           {start > end && <div className="text-xs text-red-600">End date must be on or after start date.</div>}
           <div className="flex items-end gap-2">
-            <div className="flex-1"><label className="text-xs font-medium text-slate-600">Default leave type</label>
+            <div className="flex-1"><label className="text-[13px] font-medium text-slate-700">Default leave type</label>
               <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
-            <button onClick={applyBulk} className="btn btn-secondary min-h-[38px]">Apply to all</button>
+            <button onClick={applyBulk} className="btn btn-secondary">Apply to all</button>
           </div>
           {range.length >= 7 && (
             <div role="group" aria-label="OFF every week on">
@@ -1988,7 +1986,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           )}
           {range.length > 0 && (
             <div>
-              <label className="text-xs font-medium text-slate-600">Per-day leave type</label>
+              <label className="text-[13px] font-medium text-slate-700">Per-day leave type</label>
               <div className="mt-1 border border-slate-200 rounded-sm divide-y divide-slate-100">
                 {shownDays.map(d => {
                   const date = parseDateStr(d);
@@ -2017,7 +2015,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
               <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Every full 7 days needs at least 2, on any days of the leave. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
-          <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
+          <div><label className="text-[13px] font-medium text-slate-700">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
           {shownProblems.length > 0 && <OverrideBox problems={shownProblems} busy={busy} onAllow={why => handleSubmit({ allowReason: why })} />}
         </div>
@@ -2051,22 +2049,13 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
   const totalAlerts = pendingApprovals;
 
   if (!authed) return (
-    <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="bg-hunter-600 p-4 flex items-center gap-3">
-        <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
-        <div>
-          <div className="font-semibold text-white display text-lg">Manager Login</div>
-          <div className="text-xs text-hunter-200/80">Access team management tools</div>
-        </div>
-      </div>
-      <div className="p-5 min-h-[240px] flex items-center justify-center">
-        <div className="w-full max-w-sm">
-          <input type="password" value={pwInput} onChange={e => setPwInput(e.target.value)} placeholder="Enter manager password" className="w-full border border-slate-200 rounded-sm px-3 py-2.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" onKeyDown={e => { if (e.key === "Enter") logIn(); }} />
-          {pwError && <div role="alert" className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{pwError}</div>}
-          <button onClick={logIn} className="btn btn-primary w-full"><SignIn size={15} />Log in</button>
-          <div className="text-xs text-slate-600 mt-3 text-center">Contact your store manager if you need access.</div>
-        </div>
-      </div>
+    <div className="max-w-sm mx-auto mt-6 sm:mt-14 bg-white rounded-sm border border-slate-200 shadow-sm p-6 sm:p-8">
+      <h2 className="display text-[28px] leading-none font-medium text-hunter-700">Manager</h2>
+      <p className="text-sm text-slate-600 mt-2 mb-6">Approve leave, check balances and close the month.</p>
+      <label className="block text-[13px] font-medium text-slate-700">Password
+        <input type="password" autoComplete="current-password" value={pwInput} onChange={e => setPwInput(e.target.value)} className="field mt-1" onKeyDown={e => { if (e.key === "Enter") logIn(); }} /></label>
+      {pwError && <div role="alert" className="text-sm text-red-700 mt-2">{pwError}</div>}
+      <button onClick={logIn} className="btn btn-primary w-full mt-4">Log in</button>
     </div>
   );
 
@@ -2206,15 +2195,15 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
   return (
     <div className="space-y-5">
       {pappr.length > 0 && (
-        <div className="border border-hunter-200 bg-hunter-50 rounded-sm p-3">
-          <div className="font-semibold text-hunter-700 mb-2 flex items-center gap-1.5"><Clock size={16} />Pending Leave Approvals ({pappr.length})</div>
-          <p className="text-xs text-hunter-600 mb-2">These requests need manager approval — see the reason next to each. Approve to add to calendar or reject to remove.</p>
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <button onClick={() => approve([...selAppr])} disabled={selAppr.size === 0} className={`btn btn-primary btn-sm ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve selected ({selAppr.size})</button>
-            <RejectButton label={`Reject selected (${selAppr.size})`} disabled={selAppr.size === 0} className="btn btn-secondary btn-sm" onReject={reason => reject([...selAppr], reason)} />
-            <ConfirmButton label="Approve all" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="btn btn-secondary btn-sm" onConfirm={() => approve(pappr.map(r => r.id))} />
+        <section aria-label="Waiting for approval">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-2">
+            <h2 className="panel-title flex-1 min-w-[200px]">Waiting for approval<span className="font-normal text-slate-600 text-sm ml-2">{plural(pappr.length, "request")}</span></h2>
+            {selAppr.size > 0 ? <>
+              <button onClick={() => approve([...selAppr])} className="btn btn-primary btn-sm">Approve selected ({selAppr.size})</button>
+              <RejectButton label={`Reject selected (${selAppr.size})`} className="btn btn-secondary btn-sm" onReject={reason => reject([...selAppr], reason)} />
+            </> : pappr.length > 1 && <ConfirmButton label="Approve all" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="btn btn-secondary btn-sm" onConfirm={() => approve(pappr.map(r => r.id))} />}
           </div>
-          <div className="space-y-2">
+          <div className="border-t border-slate-200 divide-y divide-slate-200">
             {pappr.map(r => {
               const m = members.find(mm => mm.id === r.memberId);
               const approvedThatDay = requests.filter(x => x.date === r.date && isApproved(x) && takesPlace(x, requests));
@@ -2222,15 +2211,14 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
               return (
                 <div key={r.id} className="reduced-motion-fade grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ gridTemplateRows: removing ? "0fr" : "1fr", opacity: removing ? 0 : 1 }}>
                   <div className="overflow-hidden">
-                    <div className="flex items-center gap-2 flex-wrap border border-hunter-100 bg-white rounded-sm p-2 text-sm">
-                      <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} aria-label="Select this request" className="accent-hunter-600 w-5 h-5 m-1" />
+                    <div className="flex items-center gap-3 flex-wrap py-3 text-sm">
+                      <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} aria-label="Select this request" className="accent-hunter-600 w-5 h-5" />
                       <div className="flex-1 min-w-[180px]">
-                        <div className="font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <TypeChip type={r.type} />
+                        <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap mb-0.5">{m ? m.name : "Unknown"}<span className="font-normal text-slate-700">{DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7]} {fmtDate(r.date)}</span><TypeChip type={r.type} />
                           {r.pendingReason === "keyholder" && <span className="text-[11px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
-                          {r.pendingReason === "ro" && <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-2 py-0.5">RO needs approval</span>}
-                        </div>
-                        {r.reason && <div className="text-xs text-slate-500">"{r.reason}"</div>}
-                        <div className="text-xs text-slate-600">
+                                                  </div>
+                        {r.reason && <div className="text-sm text-slate-700">{r.reason}</div>}
+                        <div className="text-xs text-slate-600 mt-0.5">
                           {approvedThatDay.length === 0 ? "No one approved on this day yet" : `Already off (${approvedThatDay.length}/${settings.maxSlotsPerDay}): ${approvedThatDay.map(x => `${members.find(mm => mm.id === x.memberId)?.name || "?"} (${x.type})`).join(", ")}`}
                         </div>
                       </div>
@@ -2244,7 +2232,7 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
               );
             })}
           </div>
-        </div>
+        </section>
       )}
       <AttentionPanel members={members} requests={requests} updateRequests={updateRequests} labels={labels} settings={settings} onOpenDay={onOpenDay} showToast={showToast} />
     </div>
@@ -2317,18 +2305,18 @@ function MonthEndPanel({ members, requests, updateRequests, labels, settings, sh
           {sent && sent.how !== "roster" && <button onClick={markNotDone} className="btn btn-secondary btn-sm">Not done yet</button>}
         </div>}
         <div className="flex justify-end mb-2"><button onClick={exportXL} disabled={exporting} className="btn btn-primary"><Download size={14} />{exporting ? "Preparing…" : `Export ${rm.label} to Excel`}</button></div>
-        <div className="max-h-72 overflow-y-auto custom-scrollbar border border-slate-100 rounded-sm">
-          {mr.length === 0 ? <div className="text-sm text-slate-600 text-center py-3">No requests yet for {rm.label}.</div> : (
-            <div className="space-y-1 p-2">
+        <div className="max-h-80 overflow-y-auto custom-scrollbar border-t border-slate-200">
+          {mr.length === 0 ? <div className="text-sm text-slate-600 py-6">No requests yet for {rm.label}.</div> : (
+            <div className="divide-y divide-slate-200">
               {mr.map(r => {
                 const m = members.find(mm => mm.id === r.memberId); return (
-                  <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
-                    <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
-                    <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
+                  <div key={r.id} className="flex items-center text-sm py-2 gap-3">
+                    <span className="w-14 shrink-0 text-slate-600 tabular-nums">{fmtDate(r.date)}</span>
+                    <span className="w-24 shrink-0 truncate font-semibold text-slate-900">{m ? m.name : "Unknown"}</span>
+                    <TypeChip type={r.type} />
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
                     {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-700">Rejected</span>}
                     {r.reason && <span className="text-xs text-slate-600 truncate flex-1">{r.reason}</span>}
-                    <TypeChip type={r.type} />
                   </div>
                 );
               })}
@@ -2813,34 +2801,33 @@ function LabelsPanel({ labels, updateLabels }) {
     updateLabels(ls => ls.filter(l => l.id !== id));
     // PH balance is not auto-decremented by label removal
   }
-  const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const cls = "field mt-1";
   return (
     <div>
-      <div className="panel-title mb-1">Calendar Labels</div>
-      <p className="text-xs text-slate-600 mb-3">Labels starting with the word <span className="font-medium">"PH"</span> (e.g. "PH - Christmas Day") are Public Holidays — they appear highlighted on the calendar, and from {RULES_FROM_YEAR} each one gives everyone a PH day unless you choose otherwise below. All other labels are Event labels.</p>
-      {phYears.length > 0 && <p className="text-sm text-slate-800 bg-hunter-50 border border-hunter-200 rounded-sm px-3 py-2 mb-3">{phYears.map(y => `${y}: ${phDaysEarned(labels, y)} PH days for each person`).join(". ")}.</p>}
+      <h2 className="panel-title mb-1">Calendar labels{phYears.length > 0 && <span className="font-normal text-slate-600 text-sm ml-2">{phYears.map(y => `${plural(phDaysEarned(labels, y), "PH day")} in ${y}`).join(", ")}</span>}</h2>
+      <p className="text-sm text-slate-600 mb-4 max-w-prose">Start a label with "PH" to make it a public holiday, like "PH - Christmas Day". Anything else is an event, like "Stocktake".</p>
       <div className="flex flex-wrap items-end gap-2 mb-3">
-        <div><label className="text-xs font-medium text-slate-600">Date</label><input type="date" value={labelDate} onChange={e => setLabelDate(e.target.value)} className={cls} /></div>
+        <div className="w-full sm:w-44"><label className="text-[13px] font-medium text-slate-700">Date</label><input type="date" value={labelDate} onChange={e => setLabelDate(e.target.value)} className={cls} /></div>
         <div className="flex-1 min-w-[160px]">
-          <label className="text-xs font-medium text-slate-600">Label text</label>
-          <input value={labelText} onChange={e => setLabelText(e.target.value)} placeholder='e.g. "PH - Christmas Day" or "Stocktake"' className={cls} />
-          {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 font-medium" style={{ backgroundColor: getLabelColor(labelText), color: getLabelInk(labelText) }}>{isph ? "Public Holiday label" : "Event label"}</div>}
+          <label className="text-[13px] font-medium text-slate-700">Label text</label>
+          <input value={labelText} onChange={e => setLabelText(e.target.value)} className={cls} />
+          {labelText.trim() && <div className="mt-1 text-xs px-2 py-1 rounded inline-flex items-center gap-1.5 font-medium" style={{ backgroundColor: getLabelBg(labelText), color: getLabelInk(labelText) }}>{isph ? "Public holiday" : "Event"}</div>}
         </div>
         <button onClick={addLabel} className="btn btn-primary"><Plus size={14} />Add</button>
       </div>
-      <div className="space-y-1 max-h-[480px] overflow-y-auto custom-scrollbar">
+      <div className="border-t border-slate-200 divide-y divide-slate-200">
         {[...labels].sort((a, b) => a.date.localeCompare(b.date)).map(l => (
-          <div key={l.id} className="flex flex-wrap items-center justify-between text-sm border-b border-slate-100 py-1.5 gap-2">
-            <span className="text-slate-600 whitespace-nowrap">{fmtDate(l.date)}</span>
-            <span className="flex items-center gap-1.5 flex-1 min-w-[140px] ml-1">
+          <div key={l.id} className="flex flex-wrap items-center text-sm py-2 gap-x-3 gap-y-1">
+            <span className="w-[84px] sm:w-24 shrink-0 whitespace-nowrap font-semibold text-slate-900 tabular-nums">{DAY_NAMES[(parseDateStr(l.date).getDay() + 6) % 7]} {fmtDate(l.date)}</span>
+            <span className="flex items-center gap-2 flex-1 min-w-0">
               <span className="w-2.5 h-2.5 rounded-full inline-block shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>
-              <span className="text-slate-700 truncate">{l.text}</span>
+              <span className="text-slate-900">{l.text}</span>
             </span>
-            {kinds.has(l.date) && isPHLabel(l.text) && <select aria-label={`PH day for ${l.text}`} value={kinds.get(l.date)} onChange={e => { const ph = e.target.value; updateLabels(ls => ls.map(x => x.date === l.date && isPHLabel(x.text) ? { ...x, ph } : x)); }} className="border border-slate-200 rounded-sm px-2 py-1.5 text-xs">{Object.entries(PH_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
-            <button onClick={() => removeLabel(l.id)} className="btn btn-danger btn-sm">Remove</button>
+            {kinds.has(l.date) && isPHLabel(l.text) && <select aria-label={`PH day for ${l.text}`} value={kinds.get(l.date)} onChange={e => { const ph = e.target.value; updateLabels(ls => ls.map(x => x.date === l.date && isPHLabel(x.text) ? { ...x, ph } : x)); }} className="field order-last sm:order-none w-[calc(100%-96px)] sm:w-52 ml-[96px] sm:ml-0">{Object.entries(PH_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
+            <button onClick={() => removeLabel(l.id)} className="btn btn-danger btn-sm ml-auto">Remove</button>
           </div>
         ))}
-        {labels.length === 0 && <div className="text-sm text-slate-600 text-center py-3">No labels added yet.</div>}
+        {labels.length === 0 && <div className="text-sm text-slate-600 py-6">No labels yet. Add the year's public holidays first.</div>}
       </div>
     </div>
   );
@@ -2849,7 +2836,7 @@ function LabelsPanel({ labels, updateLabels }) {
 // ---------- Locked Dates ----------
 function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
   const [start, setStart] = useState(todayStr()); const [end, setEnd] = useState(todayStr()); const [label, setLabel] = useState(""); const [error, setError] = useState("");
-  const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const cls = "field mt-1";
   function addRange() {
     setError("");
     if (!start || !end) { setError("Please select both dates."); return; }
@@ -2859,28 +2846,28 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
   }
   return (
     <div>
-      <div className="panel-title mb-3">Locked Dates</div>
-      <p className="text-xs text-slate-600 mb-3">Lock specific dates to prevent leave requests. Locked dates appear greyed out on the calendar.</p>
+      <h2 className="panel-title mb-1">Locked dates</h2>
+      <p className="text-sm text-slate-600 mb-4 max-w-prose">Staff can't request leave on these dates. Whole months lock by themselves on the {LOCK_DAY}th of the month before.</p>
       <div className="flex flex-wrap items-end gap-2 mb-3">
-        <div><label className="text-xs font-medium text-slate-600">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
-        <div><label className="text-xs font-medium text-slate-600">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
-        <div className="flex-1 min-w-[140px]"><label className="text-xs font-medium text-slate-600">Reason (optional)</label><input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Year-end sale period" className={cls} /></div>
+        <div className="flex-1 min-w-[140px] sm:flex-none sm:w-44"><label className="text-[13px] font-medium text-slate-700">Start date</label><input type="date" value={start} onChange={e => setStart(e.target.value)} className={cls} /></div>
+        <div className="flex-1 min-w-[140px] sm:flex-none sm:w-44"><label className="text-[13px] font-medium text-slate-700">End date</label><input type="date" value={end} onChange={e => setEnd(e.target.value)} className={cls} /></div>
+        <div className="flex-1 min-w-[180px]"><label className="text-[13px] font-medium text-slate-700">Reason (optional)</label><input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Year-end sale period" className={cls} /></div>
         <button onClick={addRange} className="btn btn-primary"><Lock size={14} />Lock</button>
       </div>
       {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2 mb-3">{error}</div>}
-      <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
+      <div className="border-t border-slate-200 divide-y divide-slate-200">
         {[...lockedRanges].sort((a, b) => a.start.localeCompare(b.start)).map(r => {
           const count = dateRangeArr(r.start, r.end).length;
           return (
-            <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1.5 gap-2">
-              <span className="text-slate-600 whitespace-nowrap flex items-center gap-1"><Lock size={12} className="text-slate-600" />{r.start === r.end ? fmtDate(r.start) : `${fmtDate(r.start)} → ${fmtDate(r.end)}`}</span>
-              <span className="text-xs text-slate-600">{count} day{count !== 1 ? "s" : ""}</span>
+            <div key={r.id} className="flex flex-wrap items-center text-sm py-2 gap-x-3">
+              <span className="font-semibold text-slate-900 whitespace-nowrap tabular-nums">{r.start === r.end ? fmtDate(r.start) : `${fmtDate(r.start)} to ${fmtDate(r.end)}`}</span>
+              <span className="text-[13px] text-slate-600">{count} day{count !== 1 ? "s" : ""}</span>
               {r.label && <span className="text-slate-700 flex-1 truncate">{r.label}</span>}
-              <button onClick={() => updateLockedRanges(rs => rs.filter(x => x.id !== r.id))} className="btn btn-danger btn-sm">Remove</button>
+              <button onClick={() => updateLockedRanges(rs => rs.filter(x => x.id !== r.id))} className="btn btn-danger btn-sm ml-auto">Remove</button>
             </div>
           );
         })}
-        {lockedRanges.length === 0 && <div className="text-sm text-slate-600 text-center py-3">No manually locked dates.</div>}
+        {lockedRanges.length === 0 && <div className="text-sm text-slate-600 py-6">No dates locked by hand.</div>}
       </div>
     </div>
   );
@@ -2889,31 +2876,45 @@ function LockedDatesPanel({ lockedRanges, updateLockedRanges }) {
 // ---------- Settings ----------
 function SettingsPanel({ settings, updateSettings }) {
   const [pw, setPw] = useState("");
-  const cls = "border border-slate-200 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200";
+  const [changed, setChanged] = useState(false);
+  function changePassword() { if (pw.trim()) { updateSettings({ managerPassword: pw.trim() }); setPw(""); setChanged(true); } }
+  const row = "py-5 sm:grid sm:grid-cols-[1fr_280px] sm:gap-10 sm:items-start";
   return (
-    <div>
-      <div className="panel-title mb-3">Settings</div>
-      <div className="flex items-center gap-3 mb-4">
-        <label className="text-sm text-slate-600">Daily leave limit (staff on leave per day, pending or approved, A/C shifts not counted). Once reached, the day greys out and takes no more requests:</label>
-        <input type="number" min="1" value={settings.maxSlotsPerDay} onChange={e => updateSettings({ maxSlotsPerDay: Math.max(1, Number(e.target.value) || 1) })} className={`${cls} w-20`} />
+    <div className="max-w-3xl">
+      <h2 className="panel-title mb-3">Settings</h2>
+      <div className="border-t border-slate-200 divide-y divide-slate-200">
+        <div className={row}>
+          <div><label htmlFor="max-off" className="font-semibold text-slate-900">People off per day</label>
+            <p className="text-sm text-slate-600 mt-0.5 mb-3 sm:mb-0">Once this many are off, the day shows Full and takes no more requests. Working shifts, PL and SPL don't count.</p></div>
+          <input id="max-off" type="number" min="1" value={settings.maxSlotsPerDay} onChange={e => updateSettings({ maxSlotsPerDay: Math.max(1, Number(e.target.value) || 1) })} className="field w-24" />
+        </div>
+        <div className={row}>
+          <div><label htmlFor="new-pw" className="font-semibold text-slate-900">Manager password</label>
+            <p className="text-sm text-slate-600 mt-0.5 mb-3 sm:mb-0">Opens this Manager area. Anyone with it can change bookings and balances.</p></div>
+          <div><div className="flex gap-2">
+            <input id="new-pw" type="password" autoComplete="new-password" value={pw} onChange={e => { setPw(e.target.value); setChanged(false); }} placeholder="New password" className="field flex-1 min-w-0" />
+            <button onClick={changePassword} disabled={!pw.trim()} className="btn btn-primary">Change</button></div>
+            {changed && <p role="status" className="text-sm text-hunter-500 mt-1.5 flex items-center gap-1"><CheckCircle2 size={14} />Password changed</p>}</div>
+        </div>
+        <div className={row}>
+          <div><div className="font-semibold text-slate-900">Monthly dates</div>
+            <p className="text-sm text-slate-600 mt-0.5 mb-3 sm:mb-0">These are fixed. To block other dates, use Locked.</p></div>
+          <dl className="text-sm text-slate-800 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1"><dt className="font-semibold tabular-nums">{REPORT_DAY}th</dt><dd>Next month's report is due</dd><dt className="font-semibold tabular-nums">{LOCK_DAY}th</dt><dd>Next month locks for staff</dd></dl>
+        </div>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <label className="text-sm text-slate-600">Change manager password:</label>
-        <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="New password" className={`${cls} flex-1 min-w-[140px]`} />
-        <button onClick={() => { if (pw.trim()) { updateSettings({ managerPassword: pw.trim() }); setPw(""); } }} className="btn btn-primary">Update</button>
-      </div>
-      <p className="text-xs text-slate-600 mt-4">Auto-lock: months lock from the {LOCK_DAY}th of the prior month. Report: next month due by the {REPORT_DAY}th. Use Locked Dates tab for specific date blocking.</p>
     </div>
   );
 }
 
 // ---------- All Requests ----------
+const DATES_SHOWN = 20;
 function LogPanel({ members, requests, updateRequests, planYear, labels, refresh, showToast }) {
   const years = [...new Set([...requests.map(r => Number(r.date.slice(0, 4))), planYear])].sort((a, b) => b - a);
   const [year, setYear] = useState(planYear);
   const [editingRequest, setEditingRequest] = useState(null);
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [staffFilter, setStaffFilter] = useState("");
+  const [daysShown, setDaysShown] = useState(DATES_SHOWN);
 
   function handleSaveEdit(updated) {
     applyEdits(updateRequests, updated, true);
@@ -2928,39 +2929,46 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
     .filter(r => typeFilter === "ALL" || r.type === typeFilter)
     .filter(r => !staffFilter || (members.find(m => m.id === r.memberId)?.name || "").toLowerCase().includes(staffFilter.toLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || "").localeCompare(a.createdAt || ""));
+  const days = [...rows.reduce((by, r) => by.set(r.date, [...(by.get(r.date) || []), r]), new Map())];
+  const facts = (r, brief) => <>
+    {r.status === "pending" && <span className="flex items-center gap-1 text-amber-800 shrink-0"><Clock size={13} />Waiting</span>}
+    {r.status === "rejected" && <span className="text-red-700 shrink-0">Rejected{r.rejectedAt ? ` ${fmtTs(r.rejectedAt)}` : ""}</span>}
+    {r.reason && <span className="truncate text-slate-800">{r.reason}</span>}
+    {!brief && <span className="shrink-0">{r.approvedAt ? `Approved ${fmtTs(r.approvedAt)}` : r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>}
+  </>;
 
   return (
     <div>
-      <div className="panel-title mb-1">All Staff Leave History</div>
-      <div className="text-xs text-slate-600 mb-3">Every request across the team, sorted by leave date (most recent first).</div>
+      <h2 className="panel-title mb-3">Requests<span className="font-normal text-slate-600 text-sm ml-2">{rows.length === yearRequests.length ? `${rows.length} in ${year}, latest first` : `${rows.length} of ${yearRequests.length} in ${year}`}</span></h2>
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))} className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] bg-white focus:outline-none focus:ring-2 focus:ring-hunter-200">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
-        <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
-        <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
+        <select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))} className="field w-auto">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
+        <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Find a name" aria-label="Find a name" className="field flex-1 min-w-[200px] sm:min-w-0 sm:flex-none sm:w-52" />
+        <button onClick={() => setTypeFilter("ALL")} aria-pressed={typeFilter === "ALL"} className={`text-[13px] px-3 min-h-[36px] rounded-full font-medium transition-colors ${typeFilter === "ALL" ? "bg-hunter-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All</button>
         {Object.keys(LEAVE_TYPES).filter(k => typeCounts[k]).map(k => (
-          <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={typeStyle(k)}>{k} ({typeCounts[k]})</button>
+          <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} aria-pressed={typeFilter === k} className={`text-[13px] px-3 min-h-[36px] rounded-full font-semibold transition-shadow ${typeFilter === k ? "ring-2 ring-hunter-600 ring-offset-1" : ""}`} style={typeStyle(k)}>{k} <span className="font-normal tabular-nums">{typeCounts[k]}</span></button>
         ))}
       </div>
-      <div className="space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar">
-        {rows.length === 0 && <div className="text-sm text-slate-600 text-center py-6">No records match.</div>}
-        {rows.map(r => {
-          const m = members.find(mm => mm.id === r.memberId);
-          return (
-            <div key={r.id} className="flex items-center gap-2 text-sm border border-slate-100 rounded-sm px-3 py-2 hover:border-slate-200 transition flex-wrap">
-              <span className="text-sm font-medium text-slate-700 whitespace-nowrap w-24 shrink-0 truncate">{m ? m.name : "Unknown"}</span>
-              <span className="text-slate-600 whitespace-nowrap w-16 shrink-0">{fmtDate(r.date)}</span>
-              <TypeChip type={r.type} />
-              {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" title="Pending" />}
-              {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-700 shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
-              {r.approvedAt && <span className="text-[11px] font-semibold text-hunter-600 shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
-              {r.reason && <span className="text-xs text-slate-600 truncate flex-1 min-w-[60px]">{r.reason}</span>}
-              <span className="text-[11px] text-slate-600 whitespace-nowrap shrink-0">{r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>
-              <span className="ml-auto" />{r.status !== "rejected" && <button onClick={() => setEditingRequest(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
-              <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="btn btn-danger btn-sm" onConfirm={() => { updateRequests(rs => rs.filter(x => x.id !== r.id)); showToast("Leave request deleted", () => updateRequests(rs => rs.some(x => x.id === r.id) ? rs : [...rs, r])); }} />
-            </div>
-          );
-        })}
-      </div>
+      {rows.length === 0 && <div className="text-sm text-slate-600 py-8 border-t border-slate-200">Nothing matches. Try another name, type or year.</div>}
+      {/* One entry per date, so the date is said once however many are off */}
+      <ol className="border-t border-slate-200 divide-y divide-slate-200">
+        {days.slice(0, daysShown).map(([date, list]) => (
+          <li key={date} className="py-1.5 sm:grid sm:grid-cols-[132px_1fr] sm:gap-4">
+            <h3 className="pt-2 sm:pt-3 text-sm font-semibold text-slate-900 tabular-nums">{DAY_NAMES[(parseDateStr(date).getDay() + 6) % 7]} {fmtDate(date)}</h3>
+            <ul>{list.map(r => (
+              <li key={r.id} className="flex items-center gap-2 py-1 min-h-[44px] flex-wrap">
+                <span className="w-[88px] sm:w-28 shrink-0 truncate text-sm text-slate-900">{members.find(m => m.id === r.memberId)?.name || "Unknown"}</span>
+                <span className="w-12 shrink-0 flex"><TypeChip type={r.type} /></span>
+                <span className="hidden sm:flex flex-1 min-w-0 items-center gap-3 text-[13px] text-slate-600">{facts(r)}</span>
+                <span className="ml-auto flex">
+                  {r.status !== "rejected" && <button onClick={() => setEditingRequest(r)} className="btn btn-quiet btn-sm">Edit</button>}
+                  <ConfirmButton label="Delete" confirmLabel="Yes, delete" className="btn btn-danger btn-sm" onConfirm={() => { updateRequests(rs => rs.filter(x => x.id !== r.id)); showToast("Leave request deleted", () => updateRequests(rs => rs.some(x => x.id === r.id) ? rs : [...rs, r])); }} />
+                </span>
+                {(r.reason || r.status === "pending" || r.status === "rejected") && <span className="sm:hidden basis-full -mt-1.5 pb-1 flex flex-wrap gap-x-3 text-[13px] text-slate-600">{facts(r, true)}</span>}
+              </li>))}</ul>
+          </li>
+        ))}
+      </ol>
+      {days.length > daysShown && <button onClick={() => setDaysShown(n => n + DATES_SHOWN)} className="btn btn-secondary w-full sm:w-auto mt-3">Show earlier dates</button>}
       {editingRequest && <EditRequestModal request={editingRequest} requests={requests} isLocked={() => false} member={members.find(m => m.id === editingRequest.memberId)} labels={labels} onClose={() => setEditingRequest(null)} onSave={handleSaveEdit} validate={async u => { const latest = await refresh(); return latest ? checkEdits(latest, u) : { error: OFFLINE_ERROR }; }} canOverride />}
     </div>
   );

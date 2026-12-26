@@ -10,6 +10,9 @@
   .btn-secondary { @apply border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:border-slate-200 disabled:text-slate-400; }
   .btn-danger { @apply border-transparent bg-transparent text-red-700 hover:bg-red-50; }
   .btn-alert { @apply border-red-600 bg-red-600 text-white hover:bg-red-700; }
+  .btn-quiet { @apply border-transparent bg-transparent text-hunter-500 hover:bg-slate-100; }
+  /* Every text box, date and select on a form. */
+  .field { @apply block w-full min-h-[44px] rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition-colors hover:border-slate-400; }
   .btn-link { @apply inline-flex items-center gap-1 min-h-[36px] text-[13px] font-medium text-hunter-500 underline-offset-2 hover:underline; }
   .panel-title { @apply text-xl font-medium text-hunter-700; font-family: Jost, sans-serif; }
   .display { font-family: Jost, sans-serif; }
@@ -26,6 +29,8 @@ select {
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2346554C' stroke-width='1.6'%3E%3Cpath d='M2 4.5l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
   padding-right: 28px !important;
 }
+/* Below 16px, iPhones zoom the page when a box is tapped. */
+@media (max-width: 639px) { input, select, textarea { font-size: 16px !important; } }
 input::placeholder, textarea::placeholder { color: #62736A; }
 
 html {
