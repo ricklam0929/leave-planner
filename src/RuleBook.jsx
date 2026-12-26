@@ -47,13 +47,13 @@ export default function RuleBook({ settings, rules, onClose }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[65] animate-overlay" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rulebook-title" className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-[88vh] flex flex-col animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <h2 id="rulebook-title" className="font-semibold text-slate-800 flex items-center gap-2 tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}><BookOpen size={18} className="text-hunter-600" />Leave Rule Book</h2>
+          <h2 id="rulebook-title" className="font-semibold text-slate-800 flex items-center gap-2 display text-xl"><BookOpen size={18} className="text-hunter-600" />Leave Rule Book</h2>
           <button autoFocus aria-label="Close rule book" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
         </div>
         <div className="overflow-y-auto custom-scrollbar px-4 pb-5">
           {sections(settings, rules).map(sec => (
             <section key={sec.title} className="pt-4">
-              <h3 className="text-xs font-semibold text-hunter-700 uppercase tracking-wide pb-1.5 border-b border-hunter-200">{sec.title}</h3>
+              <h3 className="display text-base font-medium text-hunter-700 pb-1.5 border-b border-hunter-200">{sec.title}</h3>
               <dl className="divide-y divide-slate-100">
                 {sec.items.map(([name, text]) => (
                   <div key={name} className="py-2.5 sm:grid sm:grid-cols-[150px_1fr] sm:gap-4">

@@ -14,7 +14,7 @@
 - **Anti-references:** BambooHR/Workday (enterprise bloat), Notion-adjacent tools (pastel/playful)
 
 ## Typography
-- **Display:** Jost 500-600 (open licence, Google Fonts): app title, nav, month names and modal titles only, uppercase with `tracking-wide`. Replaced Typo Grotesk, whose file was a personal-use demo.
+- **Display:** Jost 500-600 (open licence, Google Fonts): app title, month names, balances, panel and modal titles, in sentence case. Replaced Typo Grotesk, whose file was a personal-use demo.
 - **Body:** Bricolage Grotesque for everything else, including buttons and numbers (`tabular-nums` where figures line up).
 - **Smallest size:** 11px, and only for calendar chips and timestamps. Text is slate-600 or darker on light backgrounds.
 - **Loading:** Google Fonts, one request in `index.html`.
@@ -51,7 +51,7 @@
 - **Approach:** Grid-disciplined
 - **Grid:** 7-column calendar grid (the hero), 2-month side-by-side on desktop, single swipeable on mobile
 - **Max content width:** 1280px (max-w-7xl), so day cells fit a type code and a name
-- **Border radius:** 2px on all rectangular elements (buttons, inputs, cards, modals, panels). 9999px on pills/tags only. Sharp corners are a deliberate choice — instrument panel, not SaaS dashboard. Inspired by Customer.io's 2px-radius-law.
+- **Border radius:** 5px (`rounded-sm`) on buttons, inputs, cards and modals, 3px on calendar names, 9999px on pills. Was 2px until 2026-12-26.
 
 ## Motion
 - **Approach:** Minimal-functional
@@ -60,13 +60,13 @@
 - **Principle:** "Quiet until needed" — hover states and focus rings are the only motion day-to-day.
 
 ## Components
-All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/tags are fully rounded.
+Rectangular surfaces use `rounded-sm` (5px); only pills/tags are fully rounded.
 - **Buttons:** `.btn` classes in `index.css`: primary, secondary, danger, alert, link. Sentence case, 44px, or 36px (`btn-sm`) inside rows.
-- **Inputs:** Bricolage Grotesque 14px, 1px border, 2px radius, hunter focus ring (#589D6F, in index.css).
-- **Cards/Panels:** White surface, 1px slate border, 2px radius, subtle `shadow-sm` only.
+- **Inputs:** Bricolage Grotesque 14px, 1px border, 5px radius, hunter focus ring (#589D6F, in index.css).
+- **Cards/Panels:** White surface, 1px slate border, 5px radius, subtle `shadow-sm` only.
 - **Chips:** see leave type colors.
-- **Modals:** Fixed overlay, white surface, 2px radius, plain `bg-black/40` scrim (no backdrop blur), Esc + backdrop-click to close.
-- **Toast:** Slate-800 bg, white text, 2px radius, fixed bottom-center. 3s auto-dismiss, or 5s with an inline Undo action for reversible bulk/destructive commits.
+- **Modals:** Fixed overlay, white surface, 5px radius, plain `bg-black/40` scrim (no backdrop blur), Esc + backdrop-click to close.
+- **Toast:** Slate-800 bg, white text, 5px radius, fixed bottom-center. 3s auto-dismiss, or 5s with an inline Undo action for reversible bulk/destructive commits.
 - **Calendar label markers:** PH labels use the brand gold accent (#E8B14D); event labels use a vivid violet (#7C3AED) — deliberately not part of the green/gold family so a day-level marker never reads as just another leave chip. Distinct from leave-type chips.
 - **Icons:** `@phosphor-icons/react` for standard actions (Plus, X, Lock, Trash, etc.), plus a handful of hand-inlined SVGs in `App.jsx` for icons the installed package doesn't cover in the needed variant: the header logo (`BeachCalendarLogo`), Calendar nav (`CalendarDuotoneIcon`), Manager nav (`TelegramLogoIcon`), and the Leave Balance Summary warning (`CloudWarningIcon`). Inlined icons match the package's `size`/`className` prop API so they drop into existing call sites unchanged.
 
@@ -97,3 +97,4 @@ All rectangular surfaces follow the 2px-radius law (`rounded-sm`); only pills/ta
 | 2026-12-25 | Final roster upload in Manager > Approvals: names, changes, things to check, AL totals and balances after, then one confirm button. Leave recorded only from a roster (NPL, TR) shares one neutral sand chip. | Requests and the final roster differ, so the manager needs to see each difference before balances move. One colour keeps rare types from competing with the ones staff book. |
 | 2026-12-26 | Month end tab (report and final roster) split out of Approvals; Log out joins the phone tab grid. Needs attention grouped by person. PL and SPL drawn as a ribbon along the bottom of calendar days, named at the start of each week. Report reminder clears once exported or marked as done. | Critique: Approvals had four jobs on one page, the overdue notice never cleared, and one person on 14 weeks of leave took a line on every day and made full days look over the limit. |
 | 2026-12-26 | Request form: every day of the leave listed in full (first 14, then "Show all"), no scrolling box inside the form. Submit, the OFF count and any error stay in a bar at the bottom. | A 10-day request showed four days at a time and hid Submit and its errors below the fold. |
+| 2026-12-26 | Softer, planner-like look: month names large and in sentence case on white, places taken as dots instead of "2/3", a coloured edge instead of a box round each name, a top band instead of a full outline for PH and event days, green-tinted neutrals, 5px corners, gold underline for the current page. Back-to-back leave shows as one entry in the personal card. Colour key folds away on phones. "Approve all" is secondary and Delete has no box. | User asked for a more beautiful app. The boxes, outlines, capitals and near-black bars were competing with the names, which are what people come to read. |

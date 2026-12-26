@@ -96,7 +96,13 @@ function typeStyle(type, pending = false) {
   const t = LEAVE_TYPES[type] || { bg: "#E2E8F0", ink: "#1E293B", line: "#94A3B8", dot: "#64748B" };
   return pending
     ? { backgroundColor: "#fff", color: "#1E293B", border: `1px dashed ${t.dot}` }
-    : { backgroundColor: t.bg, color: t.ink, border: `1px solid ${t.line}` };
+    : { backgroundColor: t.bg, color: t.ink, border: `1px solid ${SHIFT_CODES.includes(type) ? t.line : t.bg}` };
+}
+// On the calendar the type's stronger tone marks the leading edge (.day-chip).
+function dayChip(type, pending = false) {
+  if (pending || SHIFT_CODES.includes(type)) return { className: "day-chip", style: typeStyle(type, pending) };
+  const { backgroundColor, color } = typeStyle(type);
+  return { className: "day-chip day-chip-edge", style: { backgroundColor, color, "--edge": LEAVE_TYPES[type]?.dot || "#62736A" } };
 }
 function TypeChip({ type, children, className = "" }) {
   return <span title={LEAVE_TYPES[type]?.full} className={`inline-flex items-center text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${className}`} style={typeStyle(type)}>{type}{children}</span>;
@@ -190,8 +196,8 @@ function phKinds(labels) {
 function isClosedDay(labels, date) { return phKinds(labels).get(date) === "closed"; }
 function phDaysEarned(labels, year) { return phEarnedByMonth(labels, year).reduce((a, b) => a + b, 0); }
 function getLabelColor(text) { return isPHLabel(text) ? PH_LABEL_COLOR : EVENT_LABEL_COLOR; }
-function getLabelInk(text) { return isPHLabel(text) ? "#2B2000" : "#fff"; }
-function getLabelBg(text) { return isPHLabel(text) ? "rgba(232,177,77,0.1)" : "rgba(124,58,237,0.08)"; }
+function getLabelInk(text) { return isPHLabel(text) ? "#6B4700" : "#5B21B6"; }
+function getLabelBg(text) { return isPHLabel(text) ? "rgba(232,177,77,0.14)" : "rgba(124,58,237,0.08)"; }
 
 
 function getMonthGrid(year, month) {
@@ -990,11 +996,11 @@ export default function App() {
   if (!loaded) return (
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       <div className="max-w-7xl mx-auto">
-        <header className="bg-hunter-900 rounded-sm px-3 py-2.5 sm:p-5 mb-3 sm:mb-4 shadow-sm">
+        <header className="bg-hunter-600 rounded-sm px-3 pt-2.5 sm:px-5 sm:py-3 mb-3 sm:mb-5 shadow-sm">
           <div className="flex items-center gap-3 text-white">
-            <BeachCalendarLogo size={40} className="text-white shrink-0" />
+            <BeachCalendarLogo size={36} className="text-white shrink-0" />
             <div>
-              <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}>Team Leave Planner</h1>
+              <h1 className="display text-lg sm:text-[22px] font-medium leading-none">Team Leave Planner</h1>
               <p className="hidden sm:block text-xs text-hunter-300 mt-1">Plan, request and manage team time off</p>
             </div>
           </div>
@@ -1015,22 +1021,22 @@ export default function App() {
     <div className="min-h-screen bg-hunter-50 text-hunter-900 p-3 sm:p-5" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:text-hunter-900 focus:rounded-sm focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">Skip to content</a>
       <div className="max-w-7xl mx-auto">
-        <header className="bg-hunter-900 rounded-sm px-3 py-2.5 sm:p-5 mb-3 sm:mb-4 shadow-sm">
+        <header className="bg-hunter-600 rounded-sm px-3 pt-2.5 sm:px-5 sm:py-3 mb-3 sm:mb-5 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2">
             <div className="flex items-center gap-3 text-white">
-              <BeachCalendarLogo size={40} className="text-white shrink-0" />
+              <BeachCalendarLogo size={36} className="text-white shrink-0" />
               <div>
-                <h1 className="text-base sm:text-lg font-semibold leading-none tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}>Team Leave Planner</h1>
+                <h1 className="display text-lg sm:text-[22px] font-medium leading-none">Team Leave Planner</h1>
                 <p className="hidden sm:block text-xs text-hunter-300 mt-1">Plan, request and manage team time off</p>
               </div>
             </div>
             <nav aria-label="Main" className="grid grid-cols-3 w-full sm:w-auto sm:flex gap-1 sm:gap-2">
-              <button onClick={() => setView("calendar")} className={`flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-[13px] font-medium tracking-wide uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "calendar" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "Jost, sans-serif" }}><CalendarDuotoneIcon size={15} className="hidden sm:block shrink-0" /> Calendar</button>
-              <button onClick={() => setView("manager")} className={`relative flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-[13px] font-medium tracking-wide uppercase transition-[background-color,color,box-shadow,transform] active:scale-95 ${view === "manager" ? "bg-white text-hunter-900 shadow-sm" : "text-hunter-300 hover:text-white hover:bg-white/10"}`} style={{ fontFamily: "Jost, sans-serif" }}>
+              <button onClick={() => setView("calendar")} className={`flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] text-[15px] font-medium border-b-[3px] transition-colors ${view === "calendar" ? "text-white border-gold" : "text-hunter-200 border-transparent hover:text-white"}`} aria-current={view === "calendar" ? "page" : undefined}><CalendarDuotoneIcon size={15} className="hidden sm:block shrink-0" /> Calendar</button>
+              <button onClick={() => setView("manager")} className={`relative flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] text-[15px] font-medium border-b-[3px] transition-colors ${view === "manager" ? "text-white border-gold" : "text-hunter-200 border-transparent hover:text-white"}`} aria-current={view === "manager" ? "page" : undefined}>
                 <TelegramLogoIcon size={15} className="hidden sm:block shrink-0" /> Manager
                 {totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1 -right-1 bg-red-600 text-white text-[11px] font-semibold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
               </button>
-              <button onClick={() => setShowRules(true)} aria-haspopup="dialog" className="flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-sm text-[13px] font-medium tracking-wide uppercase transition-[background-color,color,transform] active:scale-95 text-hunter-300 hover:text-white hover:bg-white/10" style={{ fontFamily: "Jost, sans-serif" }}><BookOpen size={15} className="hidden sm:block shrink-0" /> Rules</button>
+              <button onClick={() => setShowRules(true)} aria-haspopup="dialog" className="flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] text-[15px] font-medium border-b-[3px] border-transparent transition-colors text-hunter-200 hover:text-white"><BookOpen size={15} className="hidden sm:block shrink-0" /> Rules</button>
             </nav>
           </div>
         </header>
@@ -1100,6 +1106,17 @@ const REQUESTS_SHOWN = 4;
 
 // The signed-in person's own balance and upcoming leave. Everyone else's
 // balances are in Manager > Team only.
+// Back-to-back days with the same status are one entry: "15 to 24 Mar, 10 days".
+function groupTrips(rows) {
+  const out = [];
+  rows.forEach(r => {
+    const last = out[out.length - 1], shift = SHIFT_CODES.includes(r.type);
+    if (last && last.status === r.status && last.shift === shift && last.rejectReason === r.rejectReason && addDaysStr(last.end, 1) === r.date) {
+      last.end = r.date; last.days++; last.types.set(r.type, (last.types.get(r.type) || 0) + 1);
+    } else out.push({ id: r.id, status: r.status, rejectReason: r.rejectReason, shift, start: r.date, end: r.date, days: 1, types: new Map([[r.type, 1]]) });
+  });
+  return out;
+}
 function YourCard({ meMember, requests, labels, planYear, onSwitchUser }) {
   const [showAll, setShowAll] = useState(false);
   const today = todayStr();
@@ -1107,7 +1124,8 @@ function YourCard({ meMember, requests, labels, planYear, onSwitchUser }) {
   const mine = requests
     .filter(r => r.memberId === meMember.id && (r.date >= today || (r.status === "rejected" && r.rejectedAt && new Date(r.rejectedAt) >= cutoff)))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const shown = showAll ? mine : mine.slice(0, REQUESTS_SHOWN);
+  const trips = groupTrips(mine);
+  const shown = showAll ? trips : trips.slice(0, REQUESTS_SHOWN);
   const b = memberBalances(meMember, requests, labels, planYear);
   const flags = balanceFlags(b);
   const stats = [
@@ -1118,17 +1136,17 @@ function YourCard({ meMember, requests, labels, planYear, onSwitchUser }) {
   ].filter(Boolean);
   return (
     <section aria-label={`${meMember.name}'s leave`} className="bg-white rounded-sm border border-slate-200 shadow-sm">
-      <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-slate-800 truncate">{meMember.name}<span className="font-normal text-slate-500"> · {planYear}</span></h2>
+      <div className="px-4 pt-2.5 flex items-center justify-between gap-3">
+        <h2 className="display text-xl font-medium text-hunter-700 truncate">{meMember.name} <span className="text-slate-500">{planYear}</span></h2>
         <button onClick={onSwitchUser} className="btn-link shrink-0"><UserSwitch size={14} />Not you?</button>
       </div>
-      <div className="lg:grid lg:grid-cols-[auto_1fr] lg:divide-x divide-slate-100">
+      <div className="lg:grid lg:grid-cols-[auto_1fr] lg:divide-x divide-slate-200 lg:pb-2">
         <div className="px-4 py-3">
-          <div className="flex gap-x-6 gap-y-2 flex-wrap">
+          <div className="flex gap-x-7 gap-y-3 flex-wrap">
             {stats.map(x => (
-              <div key={x.type} className="flex items-center gap-2" title={LEAVE_TYPES[x.type].full}>
-                <TypeChip type={x.type} />
-                <span className="leading-tight"><span className="text-xl font-semibold text-slate-900 tabular-nums">{x.n}</span> <span className="text-xs text-slate-600">{x.note}</span></span>
+              <div key={x.type} className="flex items-center gap-2.5" title={LEAVE_TYPES[x.type].full}>
+                <span className="display text-[34px] leading-none font-medium text-slate-900">{x.n}</span>
+                <span className="text-xs leading-tight text-slate-600"><span className="block mb-0.5 text-[13px] font-bold" style={{ color: LEAVE_TYPES[x.type].ink }}>{x.type}</span>{x.note}</span>
               </div>
             ))}
           </div>
@@ -1136,19 +1154,19 @@ function YourCard({ meMember, requests, labels, planYear, onSwitchUser }) {
         </div>
         <div className="px-4 py-3 border-t lg:border-t-0 border-slate-100">
           {mine.length === 0 ? <p className="text-sm text-slate-600">No upcoming leave.</p> : (
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
-              {shown.map(r => (
-                <li key={r.id} className="flex items-center gap-2 text-sm min-w-0">
-                  <span className="text-slate-700 w-[84px] shrink-0 tabular-nums">{DAY_NAMES[(parseDateStr(r.date).getDay() + 6) % 7]} {fmtDate(r.date)}</span>
-                  <TypeChip type={r.type} />
-                  {r.status === "pending" && <span className="text-xs text-slate-600 flex items-center gap-1"><Clock size={13} />Waiting for approval</span>}
-                  {r.status === "rejected" && <span className="text-xs text-red-700 truncate">Rejected{r.rejectReason ? `: ${r.rejectReason}` : ""}</span>}
-                  {isApproved(r) && <span className="text-xs text-hunter-600 flex items-center gap-1"><CheckCircle2 size={13} />Approved</span>}
+            <ul className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-2.5">
+              {shown.map(t => (
+                <li key={t.id} className="flex items-center gap-x-3 text-sm min-w-0">
+                  <span className="w-[116px] shrink-0 tabular-nums font-medium text-slate-900">{t.days === 1 ? `${DAY_NAMES[(parseDateStr(t.start).getDay() + 6) % 7]} ${fmtDate(t.start)}` : t.start.slice(0, 7) === t.end.slice(0, 7) ? `${Number(t.start.slice(8))} to ${fmtDate(t.end)}` : `${fmtDate(t.start)} to ${fmtDate(t.end)}`}</span>
+                  <span className="flex flex-wrap gap-1 flex-1 lg:flex-none min-w-0">{[...t.types].map(([type, n]) => <TypeChip key={type} type={type}>{t.days > 1 ? ` ${n}` : ""}</TypeChip>)}</span>
+                  {t.status === "pending" && <span className="text-xs text-slate-600 flex items-center gap-1 shrink-0"><Clock size={14} />Waiting</span>}
+                  {t.status === "rejected" && <span className="text-xs text-red-700 truncate">Rejected{t.rejectReason ? `: ${t.rejectReason}` : ""}</span>}
+                  {t.status !== "pending" && t.status !== "rejected" && <span className="text-xs text-hunter-500 flex items-center gap-1 shrink-0"><CheckCircle2 size={14} />Approved</span>}
                 </li>
               ))}
             </ul>
           )}
-          {mine.length > REQUESTS_SHOWN && <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className="btn-link mt-1">{showAll ? "Show fewer" : `Show all ${mine.length}`}</button>}
+          {trips.length > REQUESTS_SHOWN && <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className="btn-link mt-1">{showAll ? "Show fewer" : `Show all ${trips.length}`}</button>}
         </div>
       </div>
     </section>
@@ -1220,7 +1238,7 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       <div className="lg:hidden order-1 -mx-3 sm:mx-0 touch-pan-y" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
         <div className="sticky top-0 z-20 bg-hunter-50 px-3 sm:px-0 pb-2 pt-1 flex items-center gap-1">
           <button aria-label="Previous month" onClick={prevMonth} className="btn btn-secondary w-11 px-0"><ChevronLeft size={18} /></button>
-          <h2 className="flex-1 text-center text-base font-semibold text-slate-900 uppercase tracking-wide display">{MONTH_NAMES[shownMonth.month]} {shownMonth.year}</h2>
+          <h2 className="flex-1 text-center text-[22px] leading-none font-medium text-hunter-700 display">{MONTH_NAMES[shownMonth.month]} <span className="block sm:inline text-sm sm:text-[22px] leading-none mt-0.5 text-slate-500">{shownMonth.year}</span></h2>
           <button aria-label="Next month" onClick={nextMonth} className="btn btn-secondary w-11 px-0"><ChevronRight size={18} /></button>
           <button onClick={() => onRequestLeave()} aria-label="Request leave" className="btn btn-primary ml-1"><Plus size={16} /> Request</button>
         </div>
@@ -1234,16 +1252,32 @@ function CalendarView({ months, shiftMonths, requests, members, settings, labels
       </div>
 
       {/* Key to the calendar */}
-      <div className="order-3 lg:order-none px-1 pb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-700">
-        {LEAVE_KEYS.map(k => <span key={k} className="flex items-center gap-1.5"><TypeChip type={k} />{LEAVE_TYPES[k].full}</span>)}
-        <span className="flex items-center gap-1.5"><span className="w-7 h-[18px] rounded-sm bg-white border border-dashed border-slate-500"></span>Waiting for approval</span>
-        <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${PH_LABEL_COLOR}` }}></span>Public holiday</span>
-        <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-white" style={{ boxShadow: `inset 0 0 0 2px ${EVENT_LABEL_COLOR}` }}></span>Event</span>
-        <span className="flex items-center gap-1.5"><span className="w-[18px] h-[18px] rounded-sm bg-slate-200 border border-slate-300"></span>Full or locked</span>
-        <span className="flex items-center gap-1.5"><span className="w-6 h-1" style={{ backgroundColor: LEAVE_TYPES.PL.dot }}></span>On PL or SPL</span>
-        <span>2/{settings.maxSlotsPerDay} means 2 of {settings.maxSlotsPerDay} places taken that day. PL, SPL and the OFF days within them don't take a place.</span>
-      </div>
+      <details className="order-3 lg:order-none mb-6 group" open={window.innerWidth >= 1024 || undefined}>
+        <summary className="cursor-pointer px-1 py-2.5 min-h-[44px] text-sm font-medium text-slate-700">What the colours mean</summary>
+        <div className="px-1 pt-1 grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap gap-x-5 gap-y-2.5 text-[13px] text-slate-700">
+          {LEAVE_KEYS.map(k => <span key={k} className="flex items-center gap-2"><span className="w-9 shrink-0 flex"><span {...dayChip(k)}><b>{k}</b></span></span>{LEAVE_TYPES[k].full}</span>)}
+          <span className="flex items-center gap-2"><span className="w-9 h-5 rounded-[3px] bg-white border border-dashed border-slate-500 shrink-0"></span>Waiting for approval</span>
+          <span className="flex items-center gap-2"><span className="w-9 h-5 shrink-0" style={{ backgroundColor: getLabelBg("PH"), boxShadow: `inset 0 4px 0 ${PH_LABEL_COLOR}` }}></span>Public holiday</span>
+          <span className="flex items-center gap-2"><span className="w-9 h-5 shrink-0" style={{ backgroundColor: getLabelBg("Event"), boxShadow: `inset 0 4px 0 ${EVENT_LABEL_COLOR}` }}></span>Event</span>
+          <span className="flex items-center gap-2"><span className="w-9 h-1 shrink-0" style={{ backgroundColor: LEAVE_TYPES.PL.dot }}></span>On PL or SPL</span>
+          <span className="flex items-center gap-2"><span className="w-9 h-5 bg-slate-100 border border-slate-200 shrink-0"></span>Full or locked</span>
+          <span className="flex items-center gap-2 col-span-full"><span className="w-9 flex justify-center shrink-0"><Places used={1} max={settings.maxSlotsPerDay} /></span>Places taken, of {settings.maxSlotsPerDay} a day. PL, SPL and the OFF days within them don't take one.</span>
+        </div>
+      </details>
     </div>
+  );
+}
+
+// Places taken that day, one dot each, so a busy week shows without reading.
+// The numbers are in the day's label for screen readers.
+function Places({ used, max }) {
+  const full = used >= max;
+  if (max > 5) return <span className={`text-[11px] px-0.5 tabular-nums ${full ? "text-red-700 font-semibold" : "text-slate-600"}`}>{full ? "Full" : `${used}/${max}`}</span>;
+  return (
+    <span className="flex items-center gap-[3px] px-0.5">
+      {full ? <span className="text-[11px] font-semibold text-red-700">Full</span>
+        : Array.from({ length: max }, (_, i) => <span key={i} className={`w-[7px] h-[7px] rounded-full ${i < used ? "bg-hunter-500" : "border border-slate-400"}`}></span>)}
+    </span>
   );
 }
 
@@ -1253,11 +1287,11 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
   const monthLocked = isMonthLocked(year, month);
   return (
     <div className="bg-white sm:rounded-sm border-y sm:border border-slate-200 shadow-sm overflow-hidden">
-      <div className="hidden lg:flex px-3 py-2.5 bg-hunter-700 font-semibold text-[15px] text-white items-center gap-1.5 tracking-wide uppercase" style={{ fontFamily: "Jost, sans-serif" }}>
-        {MONTH_NAMES[month]} {year} {monthLocked && <Lock size={12} className="text-hunter-300" />}
-      </div>
-      <div className="grid grid-cols-7 text-xs text-slate-600 border-b border-slate-100">
-        {DAY_NAMES.map(d => <div key={d} className="text-center py-1 font-medium">{d}</div>)}
+      <h2 className="hidden lg:flex px-4 pt-4 pb-3 display text-[28px] leading-none font-medium text-hunter-700 items-baseline gap-2">
+        {MONTH_NAMES[month]} <span className="text-slate-500">{year}</span>{monthLocked && <span className="ml-auto self-center flex items-center gap-1 text-xs text-slate-600" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}><Lock size={13} />Locked</span>}
+      </h2>
+      <div className="grid grid-cols-7 text-xs text-slate-600 border-b border-slate-200">
+        {DAY_NAMES.map(d => <div key={d} className="text-center lg:text-left lg:px-2 py-1.5 font-medium">{d}</div>)}
       </div>
       <div className="grid grid-cols-7">
         {weeks.flat().map((date, idx) => {
@@ -1285,15 +1319,13 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
           let cellStyle = {};
           const primaryLabel = inMonth && hasAnyLabel ? (dayLabels.find(l => isPHLabel(l.text)) || dayLabels[0]) : null;
           if (!inMonth) { cellBg = "bg-slate-50"; }
-          else if (cellLocked || full) { cellBg = "bg-slate-200/70"; }
-          else if (primaryLabel) { cellStyle = { backgroundColor: getLabelBg(primaryLabel.text) }; }
-          // Outline the whole cell for PH/event days — a shape signal, not just
-          // a color tint, so it reads at a glance even among busy leave chips.
-          // Combined with the "today" ring (both use inset box-shadow so they
-          // can stack instead of one Tailwind ring class clobbering the other).
+          else if (cellLocked || full) { cellBg = "bg-slate-100"; }
+          if (primaryLabel) { cellStyle = { backgroundColor: getLabelBg(primaryLabel.text) }; }
+          // A band across the top marks PH and event days: a shape as well as a
+          // tint. Stacks with the "today" ring as both are inset shadows.
           const ringLayers = [];
-          if (isToday) ringLayers.push("inset 0 0 0 2px rgba(88,157,111,0.6)");
-          if (primaryLabel) ringLayers.push(`inset 0 0 0 2px ${getLabelColor(primaryLabel.text)}`);
+          if (isToday) ringLayers.push("inset 0 0 0 2px #589D6F");
+          if (primaryLabel) ringLayers.push(`inset 0 4px 0 ${getLabelColor(primaryLabel.text)}`);
           if (ringLayers.length) cellStyle.boxShadow = ringLayers.join(", ");
 
           // Slot counter — muted text only, no coloured pill
@@ -1301,20 +1333,20 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
           return (
             <button key={idx} onClick={() => onDayClick(dateStr)}
               aria-label={`${date.getDate()} ${MONTH_NAMES[month]}, ${closed ? "store closed" : `${used} of ${max} slots used`}${full ? ", full" : ""}${dayLabels.length > 0 ? ", " + dayLabels.map(l => l.text).join(", ") : ""}${ribbon.map(r => `, ${members.find(m => m.id === r.memberId)?.name || "someone"} on parental leave`).join("")}`}
-              className={`text-left border-b border-r border-slate-100 p-0.5 sm:p-1.5 min-h-[104px] sm:min-h-[116px] min-w-0 flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
+              className={`text-left border-b border-r border-slate-200/70 p-0.5 pt-1.5 sm:p-1.5 sm:pt-2 min-h-[104px] sm:min-h-[116px] min-w-0 flex flex-col gap-0.5 hover:brightness-[0.97] active:brightness-[0.95] transition-[filter,background-color] ${cellBg}`}
               style={cellStyle}>
               <div className="flex items-center justify-between">
                 <div className={`px-0.5 text-[13px] font-semibold ${isToday ? "inline-flex items-center justify-center w-5 h-5 rounded-full bg-hunter-700 text-white" : !inMonth ? "text-slate-600" : "text-slate-700"}`}>
                   {date.getDate()}
                 </div>
-                {inMonth && <span className={`text-[11px] px-0.5 tabular-nums ${full ? "text-red-700 font-semibold" : "text-slate-600"}`}>{closed ? "Closed" : full ? "Full" : `${used}/${max}`}</span>}
+                {inMonth && (closed ? <span className="text-[11px] px-0.5 text-slate-600">Closed</span> : <Places used={used} max={max} />)}
               </div>
 
               {/* Label chips — bumped from 9px to 10px min */}
               {dayLabels.length > 0 && (
                 <div className="flex flex-col gap-0.5">
                   {dayLabels.map(l => (
-                    <div key={l.id} title={l.text} className="text-[11px] leading-tight px-1 py-0.5 rounded-sm font-semibold line-clamp-2 break-words" style={{ backgroundColor: getLabelColor(l.text), color: getLabelInk(l.text) }}>{l.text}</div>
+                    <div key={l.id} title={l.text} className="text-[11px] leading-tight px-0.5 py-0.5 font-semibold line-clamp-2 break-words" style={{ color: getLabelInk(l.text) }}>{l.text}</div>
                   ))}
                 </div>
               )}
@@ -1325,7 +1357,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, requests, requestsByDat
                   const name = members.find(m => m.id === r.memberId)?.name || "?";
                   const pending = r.status === "pending";
                   return (
-                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}${pending ? " (waiting for approval)" : ""}`} className="text-[11px] leading-[14px] tracking-tight px-[3px] py-0.5 rounded-sm font-medium flex items-baseline gap-[3px] min-w-0" style={typeStyle(r.type, pending)}>
+                    <div key={r.id} title={`${name} - ${LEAVE_TYPES[r.type]?.full || r.type}${pending ? " (waiting for approval)" : ""}`} {...dayChip(r.type, pending)}>
                       <span className="hidden sm:inline font-bold shrink-0">{r.type}</span>
                       <span className="overflow-hidden whitespace-nowrap sm:text-ellipsis">{name}</span>
                     </div>
@@ -1363,7 +1395,7 @@ function WhoAmIModal({ members, updateMembers, onPick, onClose, current }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-          <div className="font-semibold text-slate-800 flex items-center gap-2 tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}><Users size={16} className="text-hunter-600" />Who are you?</div>
+          <div className="display text-xl font-medium text-hunter-700 flex items-center gap-2"><Users size={16} className="text-hunter-600" />Who are you?</div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
         <div className="p-4">
@@ -1408,7 +1440,7 @@ function PasscodeModal({ member, onVerified, onClose, updateMembers }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-xs animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="font-semibold text-slate-800 flex items-center gap-2"><Key size={16} className="text-hunter-600" />{member.name}'s Passcode</div>
+          <div className="display text-xl font-medium text-hunter-700 flex items-center gap-2"><Key size={16} className="text-hunter-600" />{member.name}'s Passcode</div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
         <div className="p-4 space-y-3">
@@ -1488,7 +1520,7 @@ function EditRequestModal({ request, requests, member, labels, isLocked, onSave,
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-[60] animate-overlay" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Edit leave" className="bg-white rounded-sm shadow-xl w-full max-w-sm max-h-[88vh] flex flex-col animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div className="font-semibold text-slate-800 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit {member?.name}'s leave</div>
+          <div className="display text-xl font-medium text-hunter-700 flex items-center gap-2"><Pencil size={16} className="text-hunter-600" />Edit {member?.name}'s leave</div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={18} className="text-slate-500" /></button>
         </div>
         <div className="p-4 space-y-3 overflow-y-auto custom-scrollbar">
@@ -1552,8 +1584,8 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
       <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[85vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div>
-            <div className="panel-title">{niceDate}{locked && <Lock size={14} className="text-slate-500" />}{managerAuthed && <span className="text-[11px] font-semibold bg-hunter-100 text-hunter-700 border border-hunter-200 rounded-full px-2 py-0.5">Manager</span>}</div>
-            <div className="text-xs text-slate-600 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} slots used{full ? " · full" : ""}</div>
+            <div className="panel-title flex flex-wrap items-center gap-x-2">{niceDate}{locked && <Lock size={14} className="text-slate-500" />}</div>
+            <div className="text-xs text-slate-600 mt-0.5">{slotsUsed}/{settings.maxSlotsPerDay} places taken{full ? ", full" : ""}{managerAuthed ? ". You're in as manager" : ""}</div>
             {manuallyLocked && <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><ShieldAlert size={12} />Locked by manager{lockReason ? `: ${lockReason}` : ""}</div>}
           </div>
           <button aria-label="Close" onClick={onClose} className="p-2 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
@@ -1649,7 +1681,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
                 <div key={r.id} className="flex items-center justify-between text-sm border-b border-slate-50 py-1 gap-2">
                   <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                   {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
-                  {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-500 uppercase">Rejected</span>}
+                  {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-700">Rejected</span>}
                   {r.reason && canSeeReason(r) && <span className="text-xs text-slate-600 truncate flex-1 text-right">{r.reason}</span>}
                   <TypeChip type={r.type} />
                   {(r.createdAt || r.updatedAt) && <span className="text-[11px] text-slate-600 whitespace-nowrap flex items-center gap-0.5">{r.updatedAt ? <><Pencil size={9} />{fmtTs(r.updatedAt)}</> : fmtTs(r.createdAt)}</span>}
@@ -1822,7 +1854,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
         <div className="bg-white rounded-sm shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
           <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm">
-            <div className="font-semibold text-slate-800 flex items-center gap-2">{roDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
+            <div className="display text-xl font-medium text-hunter-700 flex items-center gap-2">{roDates.length > 0 ? <><Clock size={16} className="text-hunter-500" />Manager Approval Needed</> : <><AlertTriangle size={16} className="text-amber-500" />Before you submit</>}</div>
             <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
           </div>
           <div className="p-4 space-y-3">
@@ -1850,7 +1882,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-full sm:max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
-          <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-hunter-600" />New Leave Request</div>
+          <div className="display text-xl font-medium text-hunter-700 flex items-center gap-2"><Plus size={16} className="text-hunter-600" />New Leave Request</div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
         </div>
         <div className="p-4 space-y-3">
@@ -1946,7 +1978,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           <div className="flex items-end gap-2">
             <div className="flex-1"><label className="text-xs font-medium text-slate-600">Default leave type</label>
               <select value={bulkType} onChange={e => setBulkType(e.target.value)} className={cls}>{leaveKeysFor(selectedMember).map(k => <option key={k} value={k}>{k} — {LEAVE_TYPES[k].full}</option>)}</select></div>
-            <button onClick={applyBulk} className="btn btn-secondary">Apply to all</button>
+            <button onClick={applyBulk} className="btn btn-secondary min-h-[38px]">Apply to all</button>
           </div>
           {range.length >= 7 && (
             <div role="group" aria-label="OFF every week on">
@@ -1966,7 +1998,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                   return (
                     <div key={d} className={`flex items-center justify-between px-3 py-1.5 gap-2 ${dLocked ? "bg-slate-100" : dFull ? "bg-slate-100" : ""}`}>
                       <div className="min-w-0">
-                        <span className="text-sm text-slate-700 flex items-center gap-1 whitespace-nowrap">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-500" />}{dFull && <span className="text-[11px] font-semibold text-red-700 uppercase">Full</span>}</span>
+                        <span className="text-sm text-slate-700 flex items-center gap-1 whitespace-nowrap">{DAY_NAMES[(date.getDay() + 6) % 7]}, {fmtDate(d)}{dLocked && <Lock size={12} className="text-slate-500" />}{dFull && <span className="text-[11px] font-semibold text-red-700">Full</span>}</span>
                         {dLabels.map(l => (
                           <span key={l.id} className="flex items-center gap-1 text-[11px] text-slate-500 truncate">
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: getLabelColor(l.text) }}></span>{l.text}
@@ -2020,10 +2052,10 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
 
   if (!authed) return (
     <div className="bg-white rounded-sm border border-slate-200 shadow-sm overflow-hidden">
-      <div className="bg-hunter-900 p-4 flex items-center gap-3">
+      <div className="bg-hunter-600 p-4 flex items-center gap-3">
         <div className="bg-white/15 rounded-sm p-2"><Lock size={18} className="text-white" /></div>
         <div>
-          <div className="font-semibold text-white tracking-normal uppercase" style={{ fontFamily: "Jost, sans-serif" }}>Manager Login</div>
+          <div className="font-semibold text-white display text-lg">Manager Login</div>
           <div className="text-xs text-hunter-200/80">Access team management tools</div>
         </div>
       </div>
@@ -2042,18 +2074,18 @@ function ManagerView({ members, updateMembers, requests, updateRequests, labels,
     <div>
       <div className="flex items-center justify-between gap-3 mb-3 sm:mb-4">
         {/* All always in view: two rows of four on a phone, with Log out last */}
-        <div role="tablist" aria-label="Manager" className="grid grid-cols-4 w-full lg:w-auto lg:flex gap-1.5">
+        <div role="tablist" aria-label="Manager" className="grid grid-cols-4 w-full lg:w-auto lg:flex gap-1 p-1 bg-white border border-slate-200 rounded-sm shadow-sm">
           {MANAGER_TABS.map(t => {
             const Icon = t.icon;
             return (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-1.5 px-1 lg:px-4 py-2 min-h-[44px] rounded-sm text-[13px] lg:text-sm font-semibold transition border ${tab === t.id ? "bg-hunter-700 text-white border-hunter-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-1.5 px-1 lg:px-4 py-2 min-h-[44px] rounded-sm text-[13px] lg:text-sm font-semibold transition-colors ${tab === t.id ? "bg-hunter-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
                 <Icon size={16} />{t.label}
                 {t.id === "reports" && totalAlerts > 0 && <span key={totalAlerts} className="absolute -top-1 -right-1 bg-red-600 text-white text-[11px] font-semibold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center shadow animate-badge">{totalAlerts}</span>}
                 {t.id === "month" && reportOverdue(settings) && <span title="Report overdue" className="absolute -top-1 -right-1 bg-amber-500 text-slate-900 text-[11px] font-bold rounded-full w-[18px] h-[18px] flex items-center justify-center shadow"><span aria-hidden="true">!</span><span className="sr-only">, report overdue</span></span>}
               </button>
             );
           })}
-          <button onClick={leave} className="lg:hidden flex flex-col items-center justify-center gap-1 px-1 py-2 min-h-[44px] rounded-sm text-[13px] font-semibold text-slate-600 hover:bg-white"><LogOut size={16} />Log out</button>
+          <button onClick={leave} className="lg:hidden flex flex-col items-center justify-center gap-1 px-1 py-2 min-h-[44px] rounded-sm text-[13px] font-semibold text-slate-600 hover:bg-slate-100"><LogOut size={16} />Log out</button>
         </div>
         {logOut("hidden lg:inline-flex")}
       </div>
@@ -2180,7 +2212,7 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <button onClick={() => approve([...selAppr])} disabled={selAppr.size === 0} className={`btn btn-primary btn-sm ${selAppr.size === 0 ? "opacity-40 cursor-not-allowed" : ""}`}><CheckCircle2 size={12} />Approve selected ({selAppr.size})</button>
             <RejectButton label={`Reject selected (${selAppr.size})`} disabled={selAppr.size === 0} className="btn btn-secondary btn-sm" onReject={reason => reject([...selAppr], reason)} />
-            <ConfirmButton label="Approve all" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="btn btn-primary btn-sm " onConfirm={() => approve(pappr.map(r => r.id))} />
+            <ConfirmButton label="Approve all" confirmLabel={`Yes, approve all ${pappr.length}`} danger={false} className="btn btn-secondary btn-sm" onConfirm={() => approve(pappr.map(r => r.id))} />
           </div>
           <div className="space-y-2">
             {pappr.map(r => {
@@ -2191,7 +2223,7 @@ function ReportsPanel({ members, requests, updateRequests, labels, settings, onO
                 <div key={r.id} className="reduced-motion-fade grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ gridTemplateRows: removing ? "0fr" : "1fr", opacity: removing ? 0 : 1 }}>
                   <div className="overflow-hidden">
                     <div className="flex items-center gap-2 flex-wrap border border-hunter-100 bg-white rounded-sm p-2 text-sm">
-                      <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} className="accent-hunter-700" />
+                      <input type="checkbox" checked={selAppr.has(r.id)} onChange={() => toggle(setSelAppr, r.id)} aria-label="Select this request" className="accent-hunter-600 w-5 h-5 m-1" />
                       <div className="flex-1 min-w-[180px]">
                         <div className="font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">{m ? m.name : "Unknown"} — {fmtDate(r.date)} <TypeChip type={r.type} />
                           {r.pendingReason === "keyholder" && <span className="text-[11px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-1"><Key size={10} />Keyholder conflict</span>}
@@ -2294,7 +2326,7 @@ function MonthEndPanel({ members, requests, updateRequests, labels, settings, sh
                     <span className="text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</span>
                     <span className="text-slate-700 font-medium whitespace-nowrap">{m ? m.name : "Unknown"}</span>
                     {r.status === "pending" && <Clock size={12} className="text-hunter-400" />}
-                    {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-500 uppercase">Rejected</span>}
+                    {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-700">Rejected</span>}
                     {r.reason && <span className="text-xs text-slate-600 truncate flex-1">{r.reason}</span>}
                     <TypeChip type={r.type} />
                   </div>
@@ -2904,7 +2936,7 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))} className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] bg-white focus:outline-none focus:ring-2 focus:ring-hunter-200">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
         <input type="text" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} placeholder="Filter by staff name…" className="text-xs border border-slate-200 rounded-sm px-2.5 py-1.5 min-h-[36px] focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-300 transition" />
-        <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
+        <button onClick={() => setTypeFilter("ALL")} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === "ALL" ? "bg-hunter-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All ({yearRequests.length})</button>
         {Object.keys(LEAVE_TYPES).filter(k => typeCounts[k]).map(k => (
           <button key={k} onClick={() => setTypeFilter(typeFilter === k ? "ALL" : k)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition ${typeFilter === k ? "ring-2 ring-hunter-400" : ""}`} style={typeStyle(k)}>{k} ({typeCounts[k]})</button>
         ))}
@@ -2919,8 +2951,8 @@ function LogPanel({ members, requests, updateRequests, planYear, labels, refresh
               <span className="text-slate-600 whitespace-nowrap w-16 shrink-0">{fmtDate(r.date)}</span>
               <TypeChip type={r.type} />
               {r.status === "pending" && <Clock size={12} className="text-hunter-400 shrink-0" title="Pending" />}
-              {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-500 uppercase shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
-              {r.approvedAt && <span className="text-[11px] font-semibold text-hunter-600 uppercase shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
+              {r.status === "rejected" && <span className="text-[11px] font-semibold text-red-700 shrink-0">Rejected{r.rejectedAt ? ` · ${fmtTs(r.rejectedAt)}` : ""}</span>}
+              {r.approvedAt && <span className="text-[11px] font-semibold text-hunter-600 shrink-0 flex items-center gap-0.5"><CheckCircle2 size={10} />Approved {fmtTs(r.approvedAt)}</span>}
               {r.reason && <span className="text-xs text-slate-600 truncate flex-1 min-w-[60px]">{r.reason}</span>}
               <span className="text-[11px] text-slate-600 whitespace-nowrap shrink-0">{r.createdAt ? `Requested ${fmtTs(r.createdAt)}` : ""}</span>
               <span className="ml-auto" />{r.status !== "rejected" && <button onClick={() => setEditingRequest(r)} className="btn btn-secondary btn-sm"><Pencil size={12} />Edit</button>}
