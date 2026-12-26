@@ -1668,6 +1668,7 @@ function DayModal({ dateStr, requests, members, labels, settings, updateRequests
 }
 
 // ===================== Request Modal =====================
+const DAYS_SHOWN = 14; // longer leave opens on request, so weeks of PL or SPL stay manageable
 function RequestModal({ members, updateMembers, requests, labels, settings, lockedSet, managerAuthed, me, onSwitchUser, onClose, onSubmit, refresh, onShowRules, defaultDate }) {
   const initialDate = defaultDate || firstUnlockedMonthStr();
   const staffLocked = !managerAuthed && !!me;
@@ -1757,6 +1758,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   // Broken rules, tied to the exact days and types they were found for.
   const [problems, setProblems] = useState({ key: "", list: [] });
   const formKey = JSON.stringify([memberId, range.map(d => [d, getType(d)])]);
+  const [allDays, setAllDays] = useState(false);
+  const shownDays = allDays ? range : range.slice(0, DAYS_SHOWN);
   const shownProblems = problems.key === formKey ? problems.list : [];
   async function handleSubmit(opts = {}) {
     if (busy) return;
@@ -1845,7 +1848,7 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
   const cls = "w-full mt-1 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-hunter-200 focus:border-hunter-400 bg-white appearance-none";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-3 z-50 animate-overlay" onClick={onClose}>
-      <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-sm shadow-xl w-full max-w-lg max-h-full sm:max-h-[90vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-modal" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-sm z-10">
           <div className="font-semibold text-slate-800 flex items-center gap-2"><Plus size={16} className="text-hunter-600" />New Leave Request</div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-sm hover:bg-slate-100 transition"><X size={20} className="text-slate-500" /></button>
@@ -1954,8 +1957,8 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
           {range.length > 0 && (
             <div>
               <label className="text-xs font-medium text-slate-600">Per-day leave type</label>
-              <div className="mt-1 border border-slate-200 rounded-sm max-h-48 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
-                {range.map(d => {
+              <div className="mt-1 border border-slate-200 rounded-sm divide-y divide-slate-100">
+                {shownDays.map(d => {
                   const date = parseDateStr(d);
                   const dLocked = isDateLocked(d, lockedSet);
                   const dFull = !isClosedDay(labels, d) && takesPlace({ memberId, date: d, type: getType(d) }, withThis) && requests.filter(r => r.date === d && r.memberId !== memberId && takesPlace(r, requests)).length >= settings.maxSlotsPerDay;
@@ -1976,16 +1979,21 @@ function RequestModal({ members, updateMembers, requests, labels, settings, lock
                     </div>
                   );
                 })}
+                {range.length > DAYS_SHOWN && <button type="button" onClick={() => setAllDays(v => !v)} aria-expanded={allDays} className="btn-link w-full justify-center">{allDays ? `Show the first ${DAYS_SHOWN} days` : `Show all ${range.length} days`}</button>}
               </div>
               {parentalInRange && <p className="text-xs mt-1.5 text-slate-600">{PARENTAL_NOTE}</p>}
-              {range.length > 2 && !parentalInRange && <p className={`text-xs mt-1.5 ${offInRange < minOffFor(range.length) || offInRange > maxOffFor(range.length) ? "text-amber-800 font-medium" : "text-slate-600"}`}>{offInRange} OFF in {range.length} days. {offRangeText(range.length)}</p>}
               <p className="text-xs text-slate-600 mt-1">Grey = locked or full. At most {OFF_PER_WEEK} OFF for every 7 days in a row. Every full 7 days needs at least 2, on any days of the leave. Public holidays are always PH (or a working shift). <button type="button" onClick={onShowRules} className="text-hunter-700 underline underline-offset-2">See all rules</button></p>
             </div>
           )}
           <div><label className="text-xs font-medium text-slate-600">Reason (optional)</label>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="e.g. family trip, medical appointment…" className={`${cls} resize-none`} /></div>
-          {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-sm p-2" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
-          {shownProblems.length > 0 ? <OverrideBox problems={shownProblems} busy={busy} onAllow={why => handleSubmit({ allowReason: why })} /> : <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="btn btn-primary w-full">{busy ? "Checking…" : "Submit request"}</button>}
+          {shownProblems.length > 0 && <OverrideBox problems={shownProblems} busy={busy} onAllow={why => handleSubmit({ allowReason: why })} />}
+        </div>
+        {/* Always in view, so nobody has to scroll to find out why it won't go through */}
+        <div className="sticky bottom-0 z-10 bg-white border-t border-slate-200 p-3 sm:px-4 space-y-2">
+          {error && <div role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-sm p-2 max-h-32 overflow-y-auto" style={{ animation: "fadeIn 150ms ease-out both" }}>{error}</div>}
+          {range.length > 2 && !parentalInRange && <p className={`text-xs ${offInRange < minOffFor(range.length) || offInRange > maxOffFor(range.length) ? "text-amber-800 font-medium" : "text-slate-600"}`}>{offInRange} OFF in {range.length} days. {offRangeText(range.length)}</p>}
+          {shownProblems.length === 0 && <button onClick={() => handleSubmit()} disabled={busy || members.length === 0 || start > end} className="btn btn-primary w-full">{busy ? "Checking…" : "Submit request"}</button>}
         </div>
       </div>
     </div>
